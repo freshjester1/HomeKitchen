@@ -1,6 +1,6 @@
 # Обновление с Linux VPS
 
-Обычная установка через Compose обновляется вручную. Этот способ рассчитан на Linux amd64 с systemd и установленным `ops/host-deploy.sh` по стандартной схеме `/opt/cookingpup`, `/var/lib/cookingpup/data` и `/etc/cookingpup.env`. Скрипт проверяет публичный `freshjester1/CookingPup-public` по HTTPS, ключ GitHub не нужен.
+Обычная установка через Compose обновляется вручную. Этот способ рассчитан на Linux amd64 с systemd и установленным `ops/host-deploy.sh` по стандартной схеме `/opt/cookingpup`, `/var/lib/cookingpup/data` и `/etc/cookingpup.env`. Скрипт проверяет публичный `freshjester1/HomeKitchen` по HTTPS, ключ GitHub не нужен.
 
 1. Установите `ops/host-update.py` как `/usr/local/lib/cookingpup/host-update.py` и установите четыре файла из `ops/systemd/` в `/etc/systemd/system/`. Владельцем файлов должен быть root.
 2. Выполните `sudo systemctl daemon-reload` и `sudo systemctl enable --now cookingpup-release-check.timer cookingpup-update-request.timer`.

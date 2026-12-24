@@ -40,8 +40,8 @@ These platforms run the Linux container. Telegram Mini App still needs an HTTPS 
 ## 2. Clone and configure
 
 ```bash
-git clone https://github.com/freshjester1/CookingPup-public.git
-cd CookingPup-public
+git clone https://github.com/freshjester1/HomeKitchen.git
+cd HomeKitchen
 git checkout v0.0.12
 cp .env.example .env
 chmod 600 .env
@@ -96,7 +96,7 @@ curl -fsS https://kitchen.example.org/health
 
 The regular installation builds locally with `docker compose up -d --build`. The `.tar.gz` is a saved Docker image and `.sha256` contains its checksum. These files support updates without rebuilding, including Telegram updates on a configured VPS.
 
-Download the image archive and its `.sha256` file from the [release](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.12) into the same directory:
+Download the image archive and its `.sha256` file from the [release](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.12) into the same directory:
 
 ```bash
 sha256sum -c cookingpup-0.0.12-linux-amd64.tar.gz.sha256

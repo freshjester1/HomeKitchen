@@ -42,8 +42,8 @@ CookingPup — Telegram-бот и Mini App для домашнего меню, �
 ## 2. Скачайте проект и создайте `.env`
 
 ```bash
-git clone https://github.com/freshjester1/CookingPup-public.git
-cd CookingPup-public
+git clone https://github.com/freshjester1/HomeKitchen.git
+cd HomeKitchen
 git checkout v0.0.12
 cp .env.example .env
 chmod 600 .env
@@ -102,7 +102,7 @@ curl -fsS https://kitchen.example.org/health
 
 Обычная установка использует `docker compose up -d --build`. Файл `.tar.gz` — уже собранный Docker-образ, файл `.sha256` — контрольная сумма архива. Они нужны для ускоренного обновления без сборки, в том числе из Telegram на настроенном VPS.
 
-Скачайте из [релиза v0.0.12](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.12) архив и файл `.sha256` в одну папку. Выполните в ней:
+Скачайте из [релиза v0.0.12](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.12) архив и файл `.sha256` в одну папку. Выполните в ней:
 
 ```bash
 sha256sum -c cookingpup-0.0.12-linux-amd64.tar.gz.sha256

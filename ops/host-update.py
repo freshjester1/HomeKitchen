@@ -17,7 +17,7 @@ from urllib.request import Request, urlopen
 DATA = Path('/var/lib/cookingpup/data')
 CURRENT = Path('/opt/cookingpup/current.env')
 DEPLOY = '/usr/local/sbin/cookingpup-deploy'
-REPOSITORY = 'freshjester1/CookingPup-public'
+REPOSITORY = 'freshjester1/HomeKitchen'
 CONTAINER_UID = 10001
 REQUEST = DATA / 'update-request.txt'
 RESULT = DATA / 'update-result.json'
