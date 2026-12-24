@@ -2,7 +2,7 @@
 
 **Русский** · [English](README.en.md)
 
-CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.11**.
+CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.12**.
 
 ## Как выглядит приложение
 
@@ -44,7 +44,7 @@ CookingPup — Telegram-бот и Mini App для домашнего меню, �
 ```bash
 git clone https://github.com/freshjester1/CookingPup-public.git
 cd CookingPup-public
-git checkout v0.0.11
+git checkout v0.0.12
 cp .env.example .env
 chmod 600 .env
 ```
@@ -98,16 +98,18 @@ docker compose --profile tls ps
 curl -fsS https://kitchen.example.org/health
 ```
 
-### Запуск из готового образа вместо сборки
+### Необязательно: загрузить готовый образ
 
-Скачайте из [релиза v0.0.11](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.11) архив и файл `.sha256` в одну папку. Выполните в ней:
+Обычная установка использует `docker compose up -d --build`. Файл `.tar.gz` — уже собранный Docker-образ, файл `.sha256` — контрольная сумма архива. Они нужны для ускоренного обновления без сборки, в том числе из Telegram на настроенном VPS.
+
+Скачайте из [релиза v0.0.12](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.12) архив и файл `.sha256` в одну папку. Выполните в ней:
 
 ```bash
-sha256sum -c cookingpup-0.0.11-linux-amd64.tar.gz.sha256
-docker load -i cookingpup-0.0.11-linux-amd64.tar.gz
+sha256sum -c cookingpup-0.0.12-linux-amd64.tar.gz.sha256
+docker load -i cookingpup-0.0.12-linux-amd64.tar.gz
 ```
 
-Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.11` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
+Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.12` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
 
 ## 4. Первый запуск и проверка
 
@@ -118,6 +120,10 @@ docker load -i cookingpup-0.0.11-linux-amd64.tar.gz
 5. При подключённом ИИ запросите новые блюда. Статистика провайдеров доступна владельцу в **«Ещё» → «Настройки» → «Настройки ИИ»**.
 
 `docker compose logs --tail=100 app` показывает ошибки запуска. После правок `.env` пересоздайте контейнер командой `docker compose up -d --force-recreate app`, сохраняя тот же том. При использовании готового образа добавьте `--no-build --pull never`.
+
+### Команды в Telegram
+
+`/start` открывает кухню, `/help` показывает справку, `/menu` выводит меню недели, `/shop` — покупки, `/cook` — инструкции по готовке, `/ideas` — идеи от подключённого ИИ. На VPS с обновлением через Telegram владелец видит `/update`.
 
 ## 5. Данные и обновления
 
@@ -136,7 +142,7 @@ docker compose exec -T app rm /tmp/backup.sqlite3
 
 ## 6. Разработка и релизы
 
-Этот репозиторий содержит стабильные снимки. Разработка проходит в отдельном приватном репозитории. При публикации переносятся проверенные файлы проекта. Рабочие данные, `.env`, закрытые ключи, история приватных коммитов и приватные рецепты в снимок не входят.
+Этот репозиторий содержит стабильные снимки. Разработка проходит в отдельном приватном репозитории. При публикации переносятся проверенные файлы проекта. Рабочие данные, `.env`, закрытые ключи, история приватных коммитов и приватные рецепты в снимок не входят. Для тестового запуска используйте отдельного бота, отдельный Compose-проект, отдельный адрес и том. Если оба экземпляра находятся на одном хосте, назначьте стенду другой `COOKINGPUP_HTTP_PORT`.
 
 CI запускает регрессионные Python-тесты, проверку Mini App в Chromium, сборку Docker и проверку запуска Compose на тестовых данных. Тег `vX.Y.Z` публикует release с архивами Linux amd64 и arm64 и SHA-256. После `v0.0.10` увеличивается последний номер до `v0.0.100` включительно, затем идёт `v0.1.0`.
 

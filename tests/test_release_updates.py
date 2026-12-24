@@ -33,6 +33,20 @@ with tempfile.TemporaryDirectory() as work:
         assert updates.release_result(folder)['success']
     assert updates.available_release(folder,'0.0.12') is None
 
+with patch.object(bot,'owner_id',return_value=11), patch.object(bot,'host_updates_enabled',return_value=True), patch.object(bot,'say') as say, patch.object(bot,'api') as api:
+    bot.register_commands()
+    member_commands=api.call_args_list[0].kwargs['commands']
+    owner_commands=api.call_args_list[1].kwargs['commands']
+    assert {row['command'] for row in member_commands}=={'start','help','menu','shop','cook','ideas'}
+    assert owner_commands[-1]['command']=='update'
+    for user in (11,12):
+        bot.message({'chat':{'type':'private','id':user},'from':{'id':user},'text':'/help@cookingpup'})
+        text=say.call_args.args[1]
+        assert all('/'+row['command'] in text for row in member_commands)
+        assert ('/update' in text)==(user==11)
+    bot.message({'chat':{'type':'private','id':13},'from':{'id':13},'text':'/help'})
+    assert 'Доступ закрыт' in say.call_args.args[1]
+
 host_path=test_support.ROOT/'ops'/'host-update.py'
 if host_path.is_file():
     spec=importlib.util.spec_from_file_location('host_update',host_path)

@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.12
+
+- Справка `/help`, кнопка «Команды» и список команд в меню Telegram. Команда обновления доступна владельцу на настроенном VPS.
+- В Compose можно задать отдельный локальный порт, чтобы запустить тестовый экземпляр рядом с рабочим.
+- README выделяет самостоятельную сборку из исходников и поясняет назначение необязательного Docker-архива и файла SHA-256.
+
+### English
+
+- Telegram command menu, `/help` and a help button. The update command is shown to the owner on a configured VPS.
+- Configurable loopback port for running an independent test instance.
+- Self-build instructions remain the default. The release image and its SHA-256 file are optional for manual installations.
+
 ## v0.0.11
 
 - Linux VPS самостоятельно проверяет публичный GitHub Release и сообщает доступную версию Mini App.

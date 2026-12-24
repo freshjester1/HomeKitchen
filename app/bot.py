@@ -107,12 +107,47 @@ def state(page):
     return value
 
 
+COMMANDS = (
+    ('start', 'Открыть кухню', 'показывает кнопку Mini App и быстрые действия.'),
+    ('help', 'Как пользоваться командами', 'открывает этот список.'),
+    ('menu', 'Меню недели', 'показывает сохранённые блюда по дням.'),
+    ('shop', 'Покупки', 'показывает список и позволяет отметить купленное в чате.'),
+    ('cook', 'План готовки', 'показывает ингредиенты и шаги для каждой готовки.'),
+    ('ideas', 'Новые блюда от ИИ', 'запрашивает идеи, если подключён ИИ-провайдер.'),
+)
+OWNER_COMMAND = ('update', 'Проверить обновление', 'владелец может установить доступный релиз после подтверждения.')
+
+
+def commands_for(is_owner=False):
+    return COMMANDS + (OWNER_COMMAND,) if is_owner and host_updates_enabled() else COMMANDS
+
+
+def help_message(chat):
+    commands = commands_for(chat == owner_id())
+    lines = [f'/{name} — {description}' for name, _, description in commands]
+    return say(chat, 'Команды CookingPup\n\n' + '\n'.join(lines),
+               [[{'text':'Вернуться к кухне','callback_data':'home'}]])
+
+
+def register_commands():
+    scopes = [({'type':'all_private_chats'},commands_for())]
+    owner=owner_id()
+    if owner:
+        scopes.append(({'type':'chat','chat_id':owner},commands_for(True)))
+    for scope,commands in scopes:
+        try:
+            api('setMyCommands',scope=scope,commands=[{'command':name,'description':short} for name,short,_ in commands])
+        except TelegramError as exc:
+            logging.warning('Cannot register Telegram command list: %s',exc)
+
+
 def home(chat):
     keyboard = [[{'text': 'Открыть приложение', 'web_app': {'url': MINI_APP_URL}}]] if MINI_APP_URL else []
     keyboard.extend([
         [{'text': 'Список покупок', 'callback_data': 'shop'}],
         [{'text': 'Меню', 'callback_data': 'menu'}, {'text': 'Готовка', 'callback_data': 'cook'}],
-        [{'text': '✨ Предложить новые блюда', 'callback_data': 'ideas'}]])
+        [{'text': '✨ Предложить новые блюда', 'callback_data': 'ideas'}],
+        [{'text': 'Команды', 'callback_data': 'help'}]])
     names = ', '.join(row[0] for row in DB.execute('SELECT name FROM member ORDER BY id'))
     return say(chat, f'CookingPup 🍳\n{names}\n\nМеню, покупки и план готовки на неделю.', keyboard)
 
@@ -191,9 +226,11 @@ def message(update):
         return
     user_id = update['from']['id']
     text = update.get('text', '')
-    command = text.partition(' ')[0]
+    command = text.strip().partition(' ')[0].partition('@')[0].lower()
     if not member(user_id):
         return say(chat['id'], 'Доступ закрыт. Кухня доступна только зарегистрированным участникам.')
+    if command == '/help':
+        return help_message(chat['id'])
     if command == '/join':
         return say(chat['id'], 'Вы уже зарегистрированы. Для открытия кухни используй /start.')
     if command in ('/widget', '/test'):
@@ -272,8 +309,10 @@ def callback(query):
         return update_callback(query,command)
     api('answerCallbackQuery', callback_query_id=query['id'])
     chat = query['message']['chat']['id']
-    if command == 'widget':
+    if command in ('widget','home'):
         return home(chat)
+    if command == 'help' and query['message']['chat'].get('type')=='private':
+        return help_message(chat)
     if command == 'ideas':
         return ideas(chat)
     if command.startswith('set:'):
@@ -290,6 +329,7 @@ def callback(query):
 def main():
     validate()
     info = api('getMe')
+    register_commands()
     configure_notifications(notify_owner)
     configure_database(DATABASE)
     from webapp import serve

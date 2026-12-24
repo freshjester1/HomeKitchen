@@ -2,7 +2,7 @@
 
 [Русский](README.md) · **English**
 
-CookingPup is a self-hosted Telegram bot and Mini App for household meals, groceries, pantry stock and cooking. Each deployment serves one household. Stable release **v0.0.11**.
+CookingPup is a self-hosted Telegram bot and Mini App for household meals, groceries, pantry stock and cooking. Each deployment serves one household. Stable release **v0.0.12**.
 
 ## Interface
 
@@ -42,7 +42,7 @@ These platforms run the Linux container. Telegram Mini App still needs an HTTPS 
 ```bash
 git clone https://github.com/freshjester1/CookingPup-public.git
 cd CookingPup-public
-git checkout v0.0.11
+git checkout v0.0.12
 cp .env.example .env
 chmod 600 .env
 ```
@@ -92,16 +92,18 @@ docker compose --profile tls ps
 curl -fsS https://kitchen.example.org/health
 ```
 
-### Use the prebuilt image
+### Optional: load the prebuilt image
 
-Download the image archive and its `.sha256` file from the [release](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.11) into the same directory:
+The regular installation builds locally with `docker compose up -d --build`. The `.tar.gz` is a saved Docker image and `.sha256` contains its checksum. These files support updates without rebuilding, including Telegram updates on a configured VPS.
+
+Download the image archive and its `.sha256` file from the [release](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.12) into the same directory:
 
 ```bash
-sha256sum -c cookingpup-0.0.11-linux-amd64.tar.gz.sha256
-docker load -i cookingpup-0.0.11-linux-amd64.tar.gz
+sha256sum -c cookingpup-0.0.12-linux-amd64.tar.gz.sha256
+docker load -i cookingpup-0.0.12-linux-amd64.tar.gz
 ```
 
-Set `COOKINGPUP_IMAGE=cookingpup:0.0.11` in `.env`, then run `docker compose up -d --no-build --pull never` from the project directory. For bundled Caddy, pull it with `docker compose --profile tls pull https` first and add `--profile tls` to the `up` command. For ARM64, choose the `arm64` archive and checksum. On Windows, use `Get-FileHash -Algorithm SHA256` and compare the output with the checksum file. On macOS, use `shasum -a 256 -c`.
+Set `COOKINGPUP_IMAGE=cookingpup:0.0.12` in `.env`, then run `docker compose up -d --no-build --pull never` from the project directory. For bundled Caddy, pull it with `docker compose --profile tls pull https` first and add `--profile tls` to the `up` command. For ARM64, choose the `arm64` archive and checksum. On Windows, use `Get-FileHash -Algorithm SHA256` and compare the output with the checksum file. On macOS, use `shasum -a 256 -c`.
 
 ## 4. First launch and verification
 
@@ -111,6 +113,10 @@ Set `COOKINGPUP_IMAGE=cookingpup:0.0.11` in `.env`, then run `docker compose up 
 4. If you connected an AI provider, request new ideas. The owner can view provider statistics in **More → Settings → AI settings**.
 
 Use `docker compose logs --tail=100 app` for startup errors. After editing `.env`, recreate the app with `docker compose up -d --force-recreate app`. Add `--no-build --pull never` for a prebuilt image.
+
+### Telegram commands
+
+`/start` opens the kitchen, `/help` lists commands, `/menu` shows weekly meals, `/shop` shows groceries, `/cook` shows the cooking plan, and `/ideas` requests ideas from a configured AI provider. The owner sees `/update` on a VPS configured for Telegram updates.
 
 ## 5. Backup and update
 
@@ -129,7 +135,7 @@ The Mini App displays the version bundled in the container. A newer release is s
 
 ## 6. Development and releases
 
-This repository publishes stable snapshots. Development happens in a separate private repository. Published snapshots contain reviewed project files and exclude real household data, private settings and private commit history.
+This repository publishes stable snapshots. Development happens in a separate private repository. Published snapshots contain reviewed project files and exclude real household data, private settings and private commit history. Use a separate bot, Compose project, URL and volume for staging. Choose another `COOKINGPUP_HTTP_PORT` when both deployments share a host.
 
 CI runs Python regressions, Chromium browser tests, Docker builds and a Compose smoke test with synthetic configuration. A `vX.Y.Z` tag publishes Linux amd64 and arm64 image archives with SHA-256 files. Releases increment through `v0.0.100`, followed by `v0.1.0`.
 

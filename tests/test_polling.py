@@ -17,7 +17,7 @@ def telegram(method, **params):
     except StopIteration:
         raise Finished from None
 
-with patch.object(bot.time, 'monotonic',return_value=1.0), patch.object(bot, 'validate'), patch.object(bot, 'configure_database'), patch.object(bot, 'configure_notifications'), patch.object(bot, 'Thread'), patch.object(bot, 'api', side_effect=telegram), patch.object(bot, 'message') as handler, patch.object(bot, 'say') as say, patch.object(bot, 'pending_reminders', return_value=[(1,date.today().isoformat(),'test','Test reminder')]):
+with patch.object(bot.time, 'monotonic',return_value=1.0), patch.object(bot, 'validate'), patch.object(bot, 'configure_database'), patch.object(bot, 'configure_notifications'), patch.object(bot, 'register_commands'), patch.object(bot, 'Thread'), patch.object(bot, 'api', side_effect=telegram), patch.object(bot, 'message') as handler, patch.object(bot, 'say') as say, patch.object(bot, 'pending_reminders', return_value=[(1,date.today().isoformat(),'test','Test reminder')]):
     try:
         bot.main()
     except Finished:
