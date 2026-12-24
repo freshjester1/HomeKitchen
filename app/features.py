@@ -342,13 +342,22 @@ def generate(conn,count,target=None,mode='ordinary',locked=None,budget=None,prev
     return replace_plan(conn,best[1])
 
 
-def menu_options(conn,data):
-    options=[]
-    for mode in ('economy','stock','ordinary'):
-        plan=generate(conn,data['count'],data.get('week_start'),mode,data.get('locked'),data.get('budget'),preview=True)
-        options.append(plan)
+def calculate_menu_options(conn,data):
+    count=data['count']
+    if type(count) is not int or count not in range(2,7):
+        raise ValueError('Количество блюд')
+    return [generate(conn,count,data.get('week_start'),mode,data.get('locked'),data.get('budget'),preview=True)
+            for mode in ('economy','stock','ordinary')]
+
+
+def save_menu_options(conn,options):
     conn.execute('CREATE TABLE IF NOT EXISTS menu_options (id INTEGER PRIMARY KEY CHECK(id=1), data TEXT NOT NULL)')
     conn.execute('INSERT OR REPLACE INTO menu_options VALUES(1,?)',(json.dumps(options,ensure_ascii=False),))
+
+
+def menu_options(conn,data):
+    options=calculate_menu_options(conn,data)
+    save_menu_options(conn,options)
     return options
 
 
@@ -492,6 +501,24 @@ def free_pantry(conn):
         key=normalize(name);quantity,available_unit=pantry.get(key,(0,unit))
         if unit==available_unit:pantry[key]=(max(0,quantity-needed),unit)
     return pantry
+
+
+def idea_stock_details(ingredients, pantry):
+    """Compare the suggested quantities for two portions against usable stock."""
+    required=defaultdict(float)
+    labels={}
+    for item in ingredients:
+        name=ALIASES.get(normalize(item['name']), item['name'])
+        key=(normalize(name),item['unit'])
+        labels.setdefault(key,product_label(name))
+        required[key]+=item['qty']
+    details=[]
+    for (name,unit),needed in required.items():
+        quantity,available_unit=pantry.get(name,(0,unit))
+        have=min(needed,quantity) if available_unit==unit else 0
+        details.append({'name':labels[name,unit],'unit':unit,'needed':needed,
+                        'have':have,'missing':needed-have})
+    return details if any(item['have']>0 for item in details) else None
 
 
 def stock_ideas(conn,count=5,people=None,budget=None,minutes=None,free=False):
@@ -724,7 +751,7 @@ def snapshot(conn,uid,plan=None,shopping=None):
     ready=ready_portions(conn,plan)
     private_photos=dict(conn.execute('SELECT recipe,revision FROM recipe_photos'))
     photos={d['name']:photo_info(d['name'],[item.rsplit(' — ',1)[0] for item in d['ingredients']],private_photos) for s in plan['sessions'] for d in s['dishes']}
-    return {'uid':uid,'reminders':reminder_config(conn,uid),'preferences':profiles,'settings':kitchen,'inventory':inventory,'inventory_undos':available_undos(conn),'stock_minimum':stock_topups(conn),'spontaneous':[dict(id=i,recipe=n,portions=q) for i,n,q in conn.execute('SELECT id,recipe,portions FROM spontaneous_batch WHERE portions>0 ORDER BY id DESC')],'price_history':price_history(conn),'extra_purchases':extra_purchases(conn),'ingredient_catalog':ingredient_catalog(conn),'preference_catalog':preference_catalog(conn),'purchases':purchase_view(conn,shopping,inventory),'progress':[dict(task=t,done=bool(d),assignee=a) for t,d,a in conn.execute('SELECT task,done,assignee FROM cooking_progress WHERE seed=?',(plan['seed'],))], 'finished':finished,'started':[row[0] for row in conn.execute('SELECT session FROM batch_timing WHERE seed=? AND finished IS NULL',(plan['seed'],))],'carried_consumed':[{'day':d,'meal':m} for d,m in conn.execute('SELECT day,meal FROM carried_consumed WHERE seed=?',(plan['seed'],))],'ready':ready,'photos':photos,'schedules':[cached_schedule(json.dumps(session['dishes'],ensure_ascii=False),kitchen.get('cooks',min(2,max(1,len(profiles)))),kitchen.get('burners',4),kitchen.get('oven',True)) for session in plan['sessions']],'actual_cost':(conn.execute('SELECT amount FROM actual_cost WHERE seed=?',(plan['seed'],)).fetchone() or [0])[0]}
+    return {'uid':uid,'reminders':reminder_config(conn,uid),'preferences':profiles,'settings':kitchen,'inventory':inventory,'stock_minimum':stock_topups(conn),'spontaneous':[dict(id=i,recipe=n,portions=q) for i,n,q in conn.execute('SELECT id,recipe,portions FROM spontaneous_batch WHERE portions>0 ORDER BY id DESC')],'extra_purchases':extra_purchases(conn),'ingredient_catalog':ingredient_catalog(conn),'preference_catalog':preference_catalog(conn),'purchases':purchase_view(conn,shopping,inventory),'progress':[dict(task=t,done=bool(d),assignee=a) for t,d,a in conn.execute('SELECT task,done,assignee FROM cooking_progress WHERE seed=?',(plan['seed'],))], 'finished':finished,'started':[row[0] for row in conn.execute('SELECT session FROM batch_timing WHERE seed=? AND finished IS NULL',(plan['seed'],))],'carried_consumed':[{'day':d,'meal':m} for d,m in conn.execute('SELECT day,meal FROM carried_consumed WHERE seed=?',(plan['seed'],))],'ready':ready,'photos':photos,'schedules':[cached_schedule(json.dumps(session['dishes'],ensure_ascii=False),kitchen.get('cooks',min(2,max(1,len(profiles)))),kitchen.get('burners',4),kitchen.get('oven',True)) for session in plan['sessions']],'actual_cost':(conn.execute('SELECT amount FROM actual_cost WHERE seed=?',(plan['seed'],)).fetchone() or [0])[0]}
 
 
 def rate(conn,uid,data):

@@ -13,7 +13,10 @@ from config import owner_id, sync_members, validate, PROJECT_ROOT, VERSION_FILE,
 from ai import suggest_dishes, configure_notifications, configure_database
 from contextlib import closing
 from catalog import product_label
-from release_updates import available_release, queue_release, release_result, RESULT
+from release_updates import (
+    MESSAGE, PROGRESS, RESULT, available_release, queue_release, release_message,
+    release_result, remember_release_message, requested_release,
+)
 from features import config as kitchen_config, initialize_features, purchase_view, pending_reminders
 
 BASE = Path(__file__).resolve().parent
@@ -229,9 +232,13 @@ def message(update):
     if command == '/update':
         if user_id != owner_id():
             return say(chat['id'], 'Обновление доступно владельцу кухни.')
-        latest=available_release(Path(DATABASE).parent,VERSION_FILE.read_text().strip())
         if not host_updates_enabled():
             return say(chat['id'], 'Обновление выполняется на сервере.')
+        directory=Path(DATABASE).parent
+        pending=requested_release(directory)
+        if pending:
+            return say(chat['id'],release_pending_text(pending,requested_release(directory,PROGRESS)==pending))
+        latest=available_release(directory,VERSION_FILE.read_text().strip())
         if not latest:
             return say(chat['id'], 'Новой версии пока нет.')
         return say(chat['id'], f'Доступна версия v{latest}.', update_button(latest))
@@ -267,6 +274,57 @@ def update_button(version, confirmed=False):
     return [[{'text': label, 'callback_data': f'release:{action}:{version}'}]]
 
 
+def edit_release_notice(chat, message_id, text):
+    try:
+        api('editMessageText',chat_id=chat,message_id=message_id,text=text,reply_markup={'inline_keyboard':[]})
+    except TelegramError as exc:
+        reason=str(exc).lower()
+        if 'message is not modified' in reason:
+            return True
+        if 'message to edit not found' in reason or "message can't be edited" in reason:
+            return False
+        raise
+    return True
+
+
+def release_pending_text(version, installing):
+    return (f'⏳ Сервер скачивает и устанавливает v{version}.' if installing else
+            f'⏳ Запрос на обновление до v{version} принят. Ждём запуска на сервере.')
+
+
+def publish_release_status(directory, owner):
+    message=release_message(directory)
+    if message and message['chat_id']!=owner:
+        message=None
+    result=release_result(directory)
+    if result:
+        version=result['version']
+        installed=VERSION_FILE.read_text(encoding='ascii').strip()
+        text=(f'✅ CookingPup обновлён до v{version}.' if result['success'] else
+              f'⚠️ Обновление до v{version} не завершилось. Текущая версия — v{installed}.')
+        matching=message and message['version']==version
+        if not matching or not edit_release_notice(owner,message['message_id'],text):
+            say(owner,text)
+        (directory / RESULT).unlink(missing_ok=True)
+        if matching:
+            (directory / MESSAGE).unlink(missing_ok=True)
+        return
+    if not message or requested_release(directory)!=message['version']:
+        return
+    version=message['version']
+    installing=requested_release(directory,PROGRESS)==version
+    phase='installing' if installing else 'queued'
+    if message.get('phase') in (phase,'installing'):
+        return
+    text=release_pending_text(version,installing)
+    if edit_release_notice(owner,message['message_id'],text):
+        remember_release_message(directory,{**message,'phase':phase})
+    else:
+        (directory / MESSAGE).unlink(missing_ok=True)
+        if not installing:
+            say(owner,text)
+
+
 def update_callback(query, command):
     user=query['from']['id'];chat=query.get('message',{}).get('chat',{})
     if not host_updates_enabled() or user != owner_id() or chat.get('type') != 'private' or chat.get('id') != user:
@@ -277,14 +335,32 @@ def update_callback(query, command):
     action,requested=parts[1:];directory=Path(DATABASE).parent;installed=VERSION_FILE.read_text().strip()
     if requested != available_release(directory,installed):
         return api('answerCallbackQuery', callback_query_id=query['id'], text='Версия уже установлена или другая версия стала доступна')
-    api('answerCallbackQuery', callback_query_id=query['id'])
     if action=='review':
+        api('answerCallbackQuery', callback_query_id=query['id'])
         return say(user,f'Установить v{requested}? Во время переключения приложение ненадолго станет недоступно.',update_button(requested,confirmed=True))
+    if release_result(directory):
+        try:
+            publish_release_status(directory,user)
+        except (TelegramError,OSError):
+            return api('answerCallbackQuery', callback_query_id=query['id'], text='Результат предыдущего обновления ещё не доставлен')
     try:
         queued=queue_release(directory,requested,installed)
     except OSError:
+        api('answerCallbackQuery', callback_query_id=query['id'], text='Запрос не отправлен')
         return say(user,'Не удалось передать запрос серверу. Проверьте конфигурацию обновлений.')
-    return say(user,f'Обновление до v{requested} передано серверу.' if queued else 'Обновление уже запрошено или версия изменилась.')
+    if not queued:
+        return api('answerCallbackQuery', callback_query_id=query['id'], text='Обновление уже запрошено или версия изменилась.')
+    message_id=query.get('message',{}).get('message_id')
+    if type(message_id) is int and message_id>0:
+        try:
+            remember_release_message(directory,{'version':requested,'chat_id':user,'message_id':message_id})
+        except OSError as exc:
+            logging.warning('Cannot record update message: %s',type(exc).__name__)
+            message_id=None
+    api('answerCallbackQuery', callback_query_id=query['id'], text='Запрос принят')
+    if message_id:
+        return publish_release_status(directory,user)
+    return say(user,f'Обновление до v{requested} передано серверу.')
 
 
 def callback(query):
@@ -346,17 +422,10 @@ def main():
                     except TelegramError as exc:logging.warning('Reminder delivery failed: %s',exc)
                 with DB:DB.execute("DELETE FROM reminder_sent WHERE day<date('now','-90 days')")
             if host_updates_enabled() and owner_id():
-                directory=Path(DATABASE).parent
-                result=release_result(directory)
-                if result:
-                    version=result['version']
-                    notice=(f'✅ CookingPup обновлён до v{version}.' if result['success'] else
-                            f'⚠️ Обновление до v{version} не завершилось. Текущую версию можно проверить в приложении.')
-                    try:
-                        say(owner_id(),notice)
-                        (directory / RESULT).unlink(missing_ok=True)
-                    except TelegramError as exc:
-                        logging.warning('Update result delivery failed: %s',exc)
+                try:
+                    publish_release_status(Path(DATABASE).parent,owner_id())
+                except (TelegramError,OSError) as exc:
+                    logging.warning('Update status delivery failed (%s)',type(exc).__name__)
             for uid,seed,task in DB.execute('SELECT user_id,seed,task FROM cooking_timers WHERE deadline<=?',(time.time(),)).fetchall():
                 if member(uid):
                     try:say(uid,'⏰ Таймер готовки завершён: '+task.split(':',2)[1])

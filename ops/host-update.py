@@ -22,6 +22,7 @@ REPOSITORY = 'freshjester1/HomeKitchen'
 CONTAINER_UID = 10001
 REQUEST = DATA / 'update-request.txt'
 RESULT = DATA / 'update-result.json'
+PROGRESS = DATA / 'update-progress.txt'
 VERSION = re.compile(r'(?:0|[1-9][0-9]{0,5})(?:\.(?:0|[1-9][0-9]{0,5})){2}')
 HEADERS = {'User-Agent':'CookingPup-host-update', 'Accept':'application/vnd.github+json'}
 
@@ -173,12 +174,16 @@ def main():
         current=installed_version()
         if requested!=version or version_parts(version)<version_parts(current):
             raise ValueError('Request does not match a current stable release')
-        if version_parts(version)>version_parts(current):install(version,archive,asset)
+        if version_parts(version)>version_parts(current):
+            if queued:
+                write_text(PROGRESS,requested+'\n')
+            install(version,archive,asset)
         success=True
     finally:
         if queued and (requested or REQUEST.is_symlink()):
             if requested:write_text(RESULT,json.dumps({'version':requested,'success':success})+'\n')
             REQUEST.unlink(missing_ok=True)
+            PROGRESS.unlink(missing_ok=True)
 
 
 if __name__=='__main__':main()

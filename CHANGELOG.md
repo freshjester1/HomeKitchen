@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.16
+
+- Предпросмотр трёх меню рассчитывается без блокировки записи покупок и запасов. История цен загружается при раскрытии товара в покупках.
+- ИИ-подбор из запасов показывает блюда с доступными ингредиентами и отмечает, что нужно докупить. При пустых свободных запасах запрос к провайдеру не отправляется.
+- Подтверждение обновления в Telegram показывает приём запроса, установку и результат. Для промежуточного статуса нужен актуальный скрипт обновления на Linux-хосте.
+
+### English
+
+- Comparing menu options no longer holds the shopping and pantry write lock during calculation. Price history loads when a shopping item is expanded.
+- AI pantry suggestions use available ingredients and show what still needs to be bought. Empty free stock skips the provider request.
+- The Telegram confirmation tracks when an update is queued, installing, and completed. The installation status requires the current Linux host update script.
+
 ## v0.0.15
 
 - Подбор из запасов показывает рецепты, для которых дома есть хотя бы часть нужных продуктов. Первыми идут блюда без покупок, затем варианты с большим покрытием из свободных запасов.

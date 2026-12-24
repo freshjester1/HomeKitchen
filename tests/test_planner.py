@@ -37,6 +37,7 @@ with tempfile.TemporaryDirectory() as temp:
     from pathlib import Path
     Path(temp,'latest-release.txt').write_text('999.0.0')
     with sqlite3.connect(db_path) as connection:
+        connection.execute('PRAGMA journal_mode=WAL')
         connection.executescript('CREATE TABLE member (id INTEGER PRIMARY KEY,name TEXT); INSERT INTO member VALUES(123,"Test"); CREATE TABLE shopping (id INTEGER PRIMARY KEY,name TEXT,amount TEXT,bought INTEGER DEFAULT 0);')
         from planner import initialize
         initialize(connection)
@@ -104,10 +105,51 @@ with tempfile.TemporaryDirectory() as temp:
     else:raise AssertionError('Stale concurrent write was accepted')
     with urlopen(Request(origin+'/api/state',headers=dict(headers,**{'If-None-Match':tag})),timeout=5) as response:
         assert response.status==200 and response.headers['ETag']!=tag
+        assert 'price_history' not in json.load(response)['features']
+    with urlopen(Request(origin+'/api/shopping/prices',headers=headers),timeout=5) as response:
+        assert isinstance(json.load(response),dict)
     from unittest.mock import patch
+    from concurrent.futures import ThreadPoolExecutor
+    from features import calculate_menu_options
+    calculating=Event()
+    resume=Event()
+    def held_preview(conn,data):
+        conn.execute('SELECT id FROM weekly_plan').fetchone()
+        calculating.set()
+        assert resume.wait(5)
+        return calculate_menu_options(conn,data)
+    with patch('features.calculate_menu_options',side_effect=held_preview), ThreadPoolExecutor() as requests:
+        preview=requests.submit(post,'/api/menu/options',{'count':3})
+        try:
+            assert calculating.wait(5)
+            saved=requests.submit(post,'/api/inventory',{'name':'Рис','quantity':20000,'unit':'г'}).result(timeout=3)
+            assert any(row['name']=='Рис' and row['quantity']==20000 for row in saved['features']['inventory'])
+        finally:
+            resume.set()
+        try:
+            preview.result(timeout=5)
+        except HTTPError as exc:
+            assert exc.code==409
+        else:
+            raise AssertionError('Preview from a stale snapshot was stored')
+    assert len(post('/api/menu/options',{'count':3}))==3
     mock_result={'text':'ideas','ideas':[{'name':'Тест','description':'Тест','ingredients':[{'name':'Картофель','qty':100,'unit':'г'}]}]}
     with patch('webapp.suggest_dishes',return_value=mock_result) as model:
         post('/api/ideas',{});cached=post('/api/ideas',{});assert cached['cached'] and model.call_count==1
         post('/api/ideas',{'force':True});assert model.call_count==2
+    stock_result={'text':'ideas','ideas':[
+        {'name':'Идея с рисом','description':'Крупа','ingredients':[{'name':'рис','qty':100,'unit':'г'},{'name':'Морковь','qty':80,'unit':'г'}]},
+        {'name':'Идея без запаса','description':'Овощи','ingredients':[{'name':'Картофель','qty':100,'unit':'г'}]},
+        {'name':'Несовместимая единица','description':'Крупа','ingredients':[{'name':'рис','qty':100,'unit':'мл'}]},
+    ]}
+    with patch('webapp.suggest_dishes',return_value=stock_result) as model:
+        result=post('/api/ideas',{'stock':True})
+        assert [row['name'] for row in result['ideas']]==['Идея с рисом']
+        assert [(row['have'],row['missing']) for row in result['ideas'][0]['stock']]==[(100,0),(0,80)]
+        assert post('/api/ideas',{'stock':True})['cached'] and model.call_count==1
+        regular=post('/api/ideas',{'force':True})
+        assert len(regular['ideas'])==3 and all('stock' not in row for row in regular['ideas'])
+        post('/api/inventory',{'name':'Рис','quantity':0,'unit':'г'})
+        assert post('/api/ideas',{'stock':True})['ideas']==[] and model.call_count==2
     servers[0].shutdown();thread.join(5)
     print('Authenticated HTTP POST /api/plan: count 6, 28 portions, regenerated shopping')

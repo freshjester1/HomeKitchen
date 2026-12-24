@@ -121,18 +121,34 @@ def serve(token, database, ready=None, health_probe=None):
             finally:
                 conn.rollback()
 
-        def begin_write(self,conn):
+        def edit_conflict(self):
+            self.reply(409,{'error':'Данные изменились на другом устройстве. Обновите экран перед сохранением.'})
+            return False
+
+        def begin_write(self,conn,expected=None):
             conn.execute('BEGIN IMMEDIATE')
-            expected=self.headers.get('If-Match')
+            expected=expected or self.headers.get('If-Match')
             if expected and expected!=etag(self.user_id):
                 conn.rollback()
-                self.reply(409,{'error':'Данные изменились на другом устройстве. Обновите экран перед сохранением.'})
-                return False
+                return self.edit_conflict()
             return True
 
         def mutation_reply(self,conn):
             tag=etag(self.user_id)
             return self.reply(200,dict(self.data(conn),owner=self.user_id==owner_id()),tag=tag)
+
+        def idea_reply(self,conn,result,stock_only):
+            pantry=features.free_pantry(conn) if stock_only else None
+            ideas=[]
+            for idea in result['ideas']:
+                if pantry is not None:
+                    details=features.idea_stock_details(idea['ingredients'],pantry)
+                    if details is None:
+                        continue
+                    idea={**idea,'stock':details}
+                ideas.append({**idea,'photo':recipe_photo(idea['name'],[item['name'] for item in idea['ingredients']])})
+            text=result['text'] if ideas else 'ИИ не предложил блюд, которые используют свободные запасы.'
+            return self.reply(200,{**result,'ideas':ideas,'text':text})
 
         def do_GET(self):
             if self.path == '/':
@@ -167,7 +183,7 @@ def serve(token, database, ready=None, health_probe=None):
                         if not health_db.execute('SELECT id FROM weekly_plan WHERE id=1').fetchone():raise sqlite3.Error('Missing active plan')
                 except sqlite3.Error:return self.reply(503,{'ok':False})
                 return self.reply(200, {'ok': True})
-            if urlparse(self.path).path not in ('/api/state','/api/settings','/api/catalog','/api/history/preview','/api/statistics','/api/stock-ideas','/api/recipe/photo'):
+            if urlparse(self.path).path not in ('/api/state','/api/settings','/api/catalog','/api/history/preview','/api/statistics','/api/stock-ideas','/api/recipe/photo','/api/shopping/prices'):
                 return self.reply(404, {})
             with closing(sqlite3.connect(database, timeout=5)) as conn:
                 role = self.authorized(conn)
@@ -196,6 +212,7 @@ def serve(token, database, ready=None, health_probe=None):
                     row=conn.execute('SELECT mime,content FROM recipe_photos WHERE recipe=?',(name,)).fetchone()
                     return self.reply(200,row[1],row[0],cache='private, max-age=3600') if row else self.reply(404,{})
                 if self.path == '/api/statistics':return self.reply(200,features.statistics(conn))
+                if self.path == '/api/shopping/prices':return self.reply(200,features.price_history(conn))
                 if self.path == '/api/catalog':
                     return self.reply(200,features.catalog_view(conn,self.user_id))
                 tag = etag(self.user_id)
@@ -217,12 +234,18 @@ def serve(token, database, ready=None, health_probe=None):
                         if not 0<length<1024: raise ValueError('Некорректный запрос')
                         options=json.loads(self.rfile.read(length))
                         force=options.get('force') is True
+                        stock_only=options.get('stock') is True
+                        if stock_only:
+                            stock=[{'name':name,'quantity':qty,'unit':unit}
+                                   for name,(qty,unit) in sorted(features.free_pantry(conn).items()) if qty>0]
+                            if not stock:
+                                return self.reply(200,{'ideas':[],'text':'Свободных запасов для подбора пока нет.'})
                         prefs = features.preferences(conn)
                         plan=load_plan(conn)
                         previous=features.previous_week_names(conn,plan.get('week_start',week_start()))
                         known={features.normalize(r[0]) for r in features.all_recipes(conn)}; rejected={r[0] for r in conn.execute('SELECT name FROM rejected_ideas')}; blocked_names=known|rejected
                         context_data={'known_recipes':sorted(blocked_names),'profiles':[{'liked':p['liked'],'disliked':p['disliked'],'excluded':p['excluded']} for p in prefs], 'excluded_terms':features.excluded(conn),'avoid_recent':sorted(previous|{d.get(m,SKIP) for d in plan['days'] for m in MEALS}),'equipment':features.config(conn)['equipment']}
-                        if options.get('stock') is True:context_data['available_stock']=[{'name':name,'quantity':qty,'unit':unit} for name,(qty,unit) in features.free_pantry(conn).items() if qty>0]
+                        if stock_only:context_data['available_stock']=stock
                         context=json.dumps(context_data,ensure_ascii=False,separators=(',',':'))
                         key=hashlib.sha256(context.encode()).hexdigest()
                         if not idea_lock.acquire(timeout=70):
@@ -231,8 +254,7 @@ def serve(token, database, ready=None, health_probe=None):
                             cached=conn.execute('SELECT result FROM idea_cache WHERE key=? AND created>?',(key,time.time()-900)).fetchone()
                             if cached and not force:
                                 result=json.loads(cached[0]);result['cached']=True
-                                for idea in result['ideas']:idea['photo']=recipe_photo(idea['name'],[i['name'] for i in idea['ingredients']])
-                                return self.reply(200,result)
+                                return self.idea_reply(conn,result,stock_only)
                             result=suggest_dishes(structured=True,context=context)
                             terms=features.excluded(conn)
                             result['ideas']=[idea for idea in result['ideas'] if features.normalize(idea['name']) not in blocked_names and features.recipe_fits_equipment((idea['name'],{},[(None,step['text']) for step in idea.get('steps',[])]),context_data['equipment']) and not any(term in features.normalize(' '.join([idea['name'],idea['description'],*[i['name'] for i in idea['ingredients']]])) for term in terms)]
@@ -241,10 +263,9 @@ def serve(token, database, ready=None, health_probe=None):
                             result['text']='Выбери рецепт ниже. Проверены ваши исключения; новые продукты требуют согласования.'
                             conn.execute('INSERT OR REPLACE INTO idea_cache VALUES(?,?,?)',(key,time.time(),json.dumps(result,ensure_ascii=False)))
                             conn.execute('DELETE FROM idea_cache WHERE created<?',(time.time()-86400,));conn.commit()
-                            for idea in result['ideas']:idea['photo']=recipe_photo(idea['name'],[i['name'] for i in idea['ingredients']])
                         finally:
                             idea_lock.release()
-                        return self.reply(200, result)
+                        return self.idea_reply(conn,result,stock_only)
                     except Exception:
                         return self.reply(503, {'error': 'Бесплатная модель сейчас недоступна. Попробуй чуть позже.'})
                 try:
@@ -253,8 +274,17 @@ def serve(token, database, ready=None, health_probe=None):
                         raise ValueError()
                     data = json.loads(self.rfile.read(length))
                     if self.path=='/api/menu/options':
-                        if not self.begin_write(conn):return
-                        options=features.menu_options(conn,data);conn.commit()
+                        initial_tag=etag(self.user_id)
+                        client_tag=self.headers.get('If-Match')
+                        if client_tag and client_tag!=initial_tag:return self.edit_conflict()
+                        conn.execute('BEGIN')
+                        try:
+                            options=features.calculate_menu_options(conn,data)
+                        finally:
+                            conn.rollback()
+                        if not self.begin_write(conn,initial_tag):return
+                        features.save_menu_options(conn,options)
+                        conn.commit()
                         return self.reply(200,options,tag=etag(self.user_id))
                     if self.path in actions:
                         if not self.begin_write(conn):return

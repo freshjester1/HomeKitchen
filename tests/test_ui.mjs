@@ -33,6 +33,24 @@ try {
     await page.getByRole('button',{name:'Подобрать с минимальной закупкой'}).click();
     await page.getByText('По свободным запасам и выбранным условиям подходящих блюд нет.').waitFor();
     assert.equal(await page.getByRole('spinbutton',{name:'Максимальное время, мин'}).inputValue(),'1');
+    let priceRequests=0;
+    await page.route('**/api/shopping/prices',route=>{priceRequests++;return route.fulfill({json:{}})});
+    await page.locator('[data-page="shop"]').click();
+    const purchase=page.locator('summary.shopping-summary');
+    await purchase.first().waitFor();
+    assert.equal(priceRequests,0);
+    await Promise.all([page.waitForResponse('**/api/shopping/prices'),purchase.first().locator('.summary-label').click()]);
+    await purchase.nth(1).locator('.summary-label').click();
+    assert.equal(priceRequests,1);
+    await page.locator('[data-page="inventory"]').click();
+    await page.route('**/api/ideas',route=>route.fulfill({json:{ideas:[{
+      name:'Рис с морковью из запасов',description:'Проверка подбора',ingredients:[{name:'Рис',qty:100,unit:'г'}],
+      stock:[{name:'Рис',have:100,missing:0,unit:'г'},{name:'Морковь',have:0,missing:80,unit:'г'}],
+      steps:[{minutes:10,text:'Отварить рис'}],
+    }]}}));
+    await page.getByRole('button',{name:'Попросить ИИ придумать новые блюда из запасов'}).click();
+    await page.getByText('Рис с морковью из запасов',{exact:true}).click();
+    await page.getByText('Морковь · Из запасов 0 г · Докупить 80 г',{exact:true}).waitFor();
     await page.locator('[data-page="home"]').click();
     const home=page.locator('.home-meal').first();
     await home.waitFor();
