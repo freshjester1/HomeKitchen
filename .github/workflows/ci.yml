@@ -48,12 +48,11 @@ jobs:
           KITCHEN_OWNER_ID=10001
           KITCHEN_MEMBERS='{"10001":"Test kitchen"}'
           EOF
-          trap 'docker compose down --volumes' EXIT
+          trap 'docker logs cookingpup-ci 2>/dev/null || true; docker rm -f cookingpup-ci 2>/dev/null || true; docker compose down --volumes' EXIT
           docker compose --profile tls config --quiet
           docker compose run --rm --no-deps app python -c 'from config import validate; validate(); import bot; assert bot.DB.execute("PRAGMA quick_check").fetchone()[0]=="ok"'
           docker compose run -d --service-ports --no-deps --name cookingpup-ci app python -c 'import bot; from webapp import serve; serve(bot.TOKEN,bot.DATABASE)'
-          curl --retry 10 --retry-connrefused --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:8765/health
-          docker rm -f cookingpup-ci
+          curl --retry 15 --retry-all-errors --retry-delay 1 --max-time 5 -fsS http://127.0.0.1:8765/health
 
       - name: Save versioned Docker image
         if: startsWith(github.ref, 'refs/tags/v')
