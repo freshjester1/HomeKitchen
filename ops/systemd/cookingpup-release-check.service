@@ -1,0 +1,14 @@
+[Unit]
+Description=CookingPup release check
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/cookingpup/host-update.py check
+TimeoutStartSec=30s
+UMask=0077
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cookingpup/data
+NoNewPrivileges=true

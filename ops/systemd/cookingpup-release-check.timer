@@ -1,0 +1,10 @@
+[Unit]
+Description=Run CookingPup release check periodically
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=5min
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

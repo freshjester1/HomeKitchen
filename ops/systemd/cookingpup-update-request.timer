@@ -1,0 +1,10 @@
+[Unit]
+Description=Run CookingPup update request periodically
+
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=30s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

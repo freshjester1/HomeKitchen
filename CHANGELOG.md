@@ -1,5 +1,16 @@
 # Changelog
 
+## v0.0.11
+
+- Linux VPS самостоятельно проверяет публичный GitHub Release и сообщает доступную версию Mini App.
+- Владелец может установить готовый Docker-образ через подтверждение в личном чате с ботом. Предусмотрены проверка архива, резервная копия и откат при сбое.
+- Compose проверяется на Linux amd64 и arm64. Добавлены готовые образы обеих архитектур и инструкции для Windows, Ubuntu и macOS.
+
+### English
+
+- Public release checks and owner-confirmed Telegram updates on a configured Linux host.
+- Prebuilt amd64 and arm64 images, Compose checks for both architectures, and platform-specific installation notes.
+
 ## v0.0.10
 
 - Пятая вкладка «Ещё» открывает рецепты, профили, статистику и настройки. План готовки открывается с экранов «Сегодня» и «Меню».

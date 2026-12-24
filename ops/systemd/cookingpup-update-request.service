@@ -1,0 +1,11 @@
+[Unit]
+Description=CookingPup update request
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 /usr/local/lib/cookingpup/host-update.py apply
+TimeoutStartSec=12min
+UMask=0077
+PrivateTmp=true

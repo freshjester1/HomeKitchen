@@ -2,7 +2,7 @@
 
 **Русский** · [English](README.en.md)
 
-CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.10**.
+CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.11**.
 
 ## Как выглядит приложение
 
@@ -31,12 +31,20 @@ CookingPup — Telegram-бот и Mini App для домашнего меню, �
 
 Приложение, SQLite, каталог и опциональный HTTPS-прокси запускаются из Compose. Токен, ID и адрес каждый владелец задаёт в локальном `.env`, который Compose передаёт контейнеру при запуске. SQLite, параметры кухни и пользовательские фото хранятся в именованном томе.
 
+| Хост | Как запускать |
+| --- | --- |
+| Ubuntu и другие поддерживаемые Linux | Docker Engine и Compose v2. Образ `amd64` или `arm64` под архитектуру сервера. |
+| Windows | Docker Desktop в режиме **Linux containers**, например с WSL 2. Для x64 скачайте `amd64`, для поддерживаемого Windows on Arm — `arm64`. |
+| macOS | Docker Desktop для Intel (`amd64`) или Apple Silicon (`arm64`). |
+
+Во всех трёх случаях это Linux-контейнер. Telegram Mini App по-прежнему нужен HTTPS-адрес, доступный устройствам участников.
+
 ## 2. Скачайте проект и создайте `.env`
 
 ```bash
 git clone https://github.com/freshjester1/CookingPup-public.git
 cd CookingPup-public
-git checkout v0.0.10
+git checkout v0.0.11
 cp .env.example .env
 chmod 600 .env
 ```
@@ -92,14 +100,14 @@ curl -fsS https://kitchen.example.org/health
 
 ### Запуск из готового образа вместо сборки
 
-На Linux x86-64 скачайте из [релиза v0.0.10](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.10) архив и файл `.sha256` в одну папку. Выполните в ней:
+Скачайте из [релиза v0.0.11](https://github.com/freshjester1/CookingPup-public/releases/tag/v0.0.11) архив и файл `.sha256` в одну папку. Выполните в ней:
 
 ```bash
-sha256sum -c cookingpup-0.0.10-linux-amd64.tar.gz.sha256
-docker load -i cookingpup-0.0.10-linux-amd64.tar.gz
+sha256sum -c cookingpup-0.0.11-linux-amd64.tar.gz.sha256
+docker load -i cookingpup-0.0.11-linux-amd64.tar.gz
 ```
 
-Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.10` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. На другой платформе используйте сборку из исходников.
+Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.11` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
 
 ## 4. Первый запуск и проверка
 
@@ -124,12 +132,12 @@ docker compose exec -T app rm /tmp/backup.sqlite3
 
 Храните `.env` и копии базы отдельно от Git. Чтобы обновиться, сохраните копию, получите новый стабильный тег и заново выполните выбранный способ запуска. Для готового образа загрузите новый архив, проверьте SHA-256 и обновите `COOKINGPUP_IMAGE`. Используйте прежнюю папку Compose или прежнее имя проекта, чтобы Compose подключил тот же том. Команда `docker compose down` сохраняет именованный том, а `docker compose down --volumes` удаляет данные кухни.
 
-Версия в заголовке Mini App берётся из образа. Показ доступной версии зависит от файла `latest-release.txt` рядом с базой. Стандартный Compose по умолчанию не опрашивает GitHub.
+Версия в заголовке Mini App берётся из образа. Показ доступной версии зависит от файла `latest-release.txt` рядом с базой. На Linux VPS со [службой обновлений](docs/host-updates.md) версия проверяется каждые пять минут. Владелец может установить её в личном чате бота после подтверждения. Стандартный Compose подходит для ручного обновления.
 
 ## 6. Разработка и релизы
 
 Этот репозиторий содержит стабильные снимки. Разработка проходит в отдельном приватном репозитории. При публикации переносятся проверенные файлы проекта. Рабочие данные, `.env`, закрытые ключи, история приватных коммитов и приватные рецепты в снимок не входят.
 
-CI запускает регрессионные Python-тесты, проверку Mini App в Chromium, сборку Docker и проверку запуска Compose на тестовых данных. Тег `vX.Y.Z` публикует release с архивом Linux amd64 и SHA-256. После `v0.0.10` увеличивается последний номер до `v0.0.100` включительно, затем идёт `v0.1.0`.
+CI запускает регрессионные Python-тесты, проверку Mini App в Chromium, сборку Docker и проверку запуска Compose на тестовых данных. Тег `vX.Y.Z` публикует release с архивами Linux amd64 и arm64 и SHA-256. После `v0.0.10` увеличивается последний номер до `v0.0.100` включительно, затем идёт `v0.1.0`.
 
 Права на проект сохраняются у владельца. Отдельная лицензия не указана.

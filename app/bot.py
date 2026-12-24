@@ -13,6 +13,7 @@ from config import owner_id, sync_members, validate, PROJECT_ROOT, VERSION_FILE,
 from ai import suggest_dishes, configure_notifications, configure_database
 from contextlib import closing
 from catalog import product_label
+from release_updates import available_release, queue_release, release_result, RESULT
 from features import config as kitchen_config, initialize_features, purchase_view, pending_reminders
 
 BASE = Path(__file__).resolve().parent
@@ -199,6 +200,15 @@ def message(update):
         return home(chat['id'])
     if command in ('/shop', '/menu', '/cook'):
         return fallback(chat['id'], command[1:])
+    if command == '/update':
+        if user_id != owner_id():
+            return say(chat['id'], 'Обновление доступно владельцу кухни.')
+        latest=available_release(Path(DATABASE).parent,VERSION_FILE.read_text().strip())
+        if not host_updates_enabled():
+            return say(chat['id'], 'Обновление выполняется на сервере.')
+        if not latest:
+            return say(chat['id'], 'Новой версии пока нет.')
+        return say(chat['id'], f'Доступна версия v{latest}.', update_button(latest))
     if command == '/ideas':
         return ideas(chat['id'])
     return home(chat['id'])
@@ -223,13 +233,45 @@ def widget_query(query):
     refresh_widgets()
 
 
+def host_updates_enabled():
+    return DATABASE != ':memory:' and os.environ.get('KITCHEN_HOST_UPDATES') == '1'
+
+
+def update_button(version, confirmed=False):
+    label = 'Подтвердить обновление' if confirmed else 'Обновить приложение'
+    action = 'install' if confirmed else 'review'
+    return [[{'text': label, 'callback_data': f'release:{action}:{version}'}]]
+
+
+def update_callback(query, command):
+    user=query['from']['id'];chat=query.get('message',{}).get('chat',{})
+    if not host_updates_enabled() or user != owner_id() or chat.get('type') != 'private' or chat.get('id') != user:
+        return api('answerCallbackQuery', callback_query_id=query['id'], text='Обновление доступно владельцу кухни')
+    parts=command.split(':')
+    if len(parts)!=3 or parts[1] not in ('review','install'):
+        return api('answerCallbackQuery', callback_query_id=query['id'], text='Запрос устарел')
+    action,requested=parts[1:];directory=Path(DATABASE).parent;installed=VERSION_FILE.read_text().strip()
+    if requested != available_release(directory,installed):
+        return api('answerCallbackQuery', callback_query_id=query['id'], text='Версия уже установлена или другая версия стала доступна')
+    api('answerCallbackQuery', callback_query_id=query['id'])
+    if action=='review':
+        return say(user,f'Установить v{requested}? Во время переключения приложение ненадолго станет недоступно.',update_button(requested,confirmed=True))
+    try:
+        queued=queue_release(directory,requested,installed)
+    except OSError:
+        return say(user,'Не удалось передать запрос серверу. Проверьте конфигурацию обновлений.')
+    return say(user,f'Обновление до v{requested} передано серверу.' if queued else 'Обновление уже запрошено или версия изменилась.')
+
+
 def callback(query):
     user = query['from']['id']
     if not member(user):
         return api('answerCallbackQuery', callback_query_id=query['id'], text='Нет доступа')
+    command = query.get('data', '')
+    if command.startswith('release:'):
+        return update_callback(query,command)
     api('answerCallbackQuery', callback_query_id=query['id'])
     chat = query['message']['chat']['id']
-    command = query.get('data', '')
     if command == 'widget':
         return home(chat)
     if command == 'ideas':
@@ -269,10 +311,25 @@ def main():
                 installed=VERSION_FILE.read_text().strip()
                 for uid,day,kind,reminder_text in pending_reminders(DB,datetime.now(),latest,installed):
                     try:
-                        say(uid,reminder_text)
+                        if kind.startswith('version') and uid==owner_id() and host_updates_enabled() and available_release(Path(DATABASE).parent,installed):
+                            say(uid,reminder_text,update_button(latest.removeprefix('v')))
+                        else:
+                            say(uid,reminder_text)
                         with DB:DB.execute('INSERT OR IGNORE INTO reminder_sent VALUES(?,?,?)',(uid,day,kind))
                     except TelegramError as exc:logging.warning('Reminder delivery failed: %s',exc)
                 with DB:DB.execute("DELETE FROM reminder_sent WHERE day<date('now','-90 days')")
+            if host_updates_enabled() and owner_id():
+                directory=Path(DATABASE).parent
+                result=release_result(directory)
+                if result:
+                    version=result['version']
+                    notice=(f'✅ CookingPup обновлён до v{version}.' if result['success'] else
+                            f'⚠️ Обновление до v{version} не завершилось. Текущую версию можно проверить в приложении.')
+                    try:
+                        say(owner_id(),notice)
+                        (directory / RESULT).unlink(missing_ok=True)
+                    except TelegramError as exc:
+                        logging.warning('Update result delivery failed: %s',exc)
             for uid,seed,task in DB.execute('SELECT user_id,seed,task FROM cooking_timers WHERE deadline<=?',(time.time(),)).fetchall():
                 if member(uid):
                     try:say(uid,'⏰ Таймер готовки завершён: '+task.split(':',2)[1])

@@ -766,23 +766,25 @@ def save_reminders(conn,uid,data):
 
 def pending_reminders(conn,now,latest=None,installed=None):
     today=now.date(); stamp=today.isoformat(); weekday=today.weekday(); settings=config(conn)
-    if now.hour<9:return []
     candidates={}
-    if weekday==5:candidates['menu']='🍽️ Пора выбрать меню на следующую неделю.'
-    if (weekday+1)%7 in settings['cook_days'] and any(row['buy']>0 for row in purchase_view(conn)):candidates['shopping']='🛒 Завтра готовка. Проверьте покупки и разморозьте нужные продукты.'
-    if weekday in settings['cook_days'] and now.strftime('%H:%M')>=settings['time']:candidates['cooking']='🍳 Сегодня готовим. Откройте расписание приготовления.'
-    expiry=[row['name'] for row in inventory_view(conn) if any(lot['expires'] and lot['expires']<=(today+timedelta(days=2)).isoformat() for lot in row['lots'])]
-    if expiry:candidates['expiry']='📦 Проверьте сроки годности: '+', '.join(expiry[:8])
+    if now.hour>=9:
+        if weekday==5:candidates['menu']='🍽️ Пора выбрать меню на следующую неделю.'
+        if (weekday+1)%7 in settings['cook_days'] and any(row['buy']>0 for row in purchase_view(conn)):candidates['shopping']='🛒 Завтра готовка. Проверьте покупки и разморозьте нужные продукты.'
+        if weekday in settings['cook_days'] and now.strftime('%H:%M')>=settings['time']:candidates['cooking']='🍳 Сегодня готовим. Откройте расписание приготовления.'
+        expiry=[row['name'] for row in inventory_view(conn) if any(lot['expires'] and lot['expires']<=(today+timedelta(days=2)).isoformat() for lot in row['lots'])]
+        if expiry:candidates['expiry']='📦 Проверьте сроки годности: '+', '.join(expiry[:8])
     def version_parts(value):
         try:return tuple(int(part) for part in value.removeprefix('v').split('.'))
         except (ValueError,AttributeError):return (0,)
-    if version_parts(latest)>version_parts(installed):candidates['version']='⬆️ Доступна версия CookingPup '+latest
+    if version_parts(latest)>version_parts(installed):candidates['version:'+latest.removeprefix('v')]='⬆️ Доступна версия CookingPup v'+latest.removeprefix('v')
     result=[]
     for profile in preferences(conn):
         uid=profile['id']; options=reminder_config(conn,uid)
         sent={row[0] for row in conn.execute('SELECT kind FROM reminder_sent WHERE user_id=? AND day=?',(uid,stamp))}
         for kind,message in candidates.items():
-            if options[kind] and kind not in sent:result.append((uid,stamp,kind,message))
+            option=kind.partition(':')[0]
+            seen=kind in sent or option=='version' and conn.execute('SELECT 1 FROM reminder_sent WHERE user_id=? AND kind=?',(uid,kind)).fetchone()
+            if options[option] and not seen:result.append((uid,stamp,kind,message))
     return result
 
 
