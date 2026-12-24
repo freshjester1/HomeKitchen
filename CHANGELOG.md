@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.0.14
+
+- В Telegram остаются `/start` и `/update` для владельца на сервере с настроенными обновлениями. Меню, покупки, готовка и идеи находятся в мини-приложении под кнопкой «Кухня».
+- После сохранения мини-приложение показывает короткое уведомление по действию. Оно плавно появляется и исчезает. При ошибке остаётся сообщение с причиной.
+
+### English
+
+- Telegram shows `/start` and, on hosts with updates enabled, `/update` for the owner. Meals, shopping, cooking, and ideas are available from the Kitchen button.
+- Successful changes show a brief, action-specific notice. Errors remain visible with their details.
+
 ## v0.0.13
 
 - Английский заголовок Mini App — HomeKitchen. Русский заголовок — «Наша кухня».

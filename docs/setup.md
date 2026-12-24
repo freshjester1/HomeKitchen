@@ -23,7 +23,7 @@
 ```bash
 git clone https://github.com/freshjester1/HomeKitchen.git
 cd HomeKitchen
-git checkout v0.0.13
+git checkout v0.0.14
 cp .env.example .env
 chmod 600 .env
 ```
@@ -81,19 +81,19 @@ curl -fsS https://kitchen.example.org/health
 
 Обычная установка использует `docker compose up -d --build`. Файл `.tar.gz` — уже собранный Docker-образ, файл `.sha256` — контрольная сумма архива. Они нужны для ускоренного обновления без сборки, в том числе из Telegram на настроенном VPS.
 
-Скачайте из [релиза v0.0.13](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.13) архив и файл `.sha256` в одну папку. Выполните в ней:
+Скачайте из [релиза v0.0.14](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.14) архив и файл `.sha256` в одну папку. Выполните в ней:
 
 ```bash
-sha256sum -c cookingpup-0.0.13-linux-amd64.tar.gz.sha256
-docker load -i cookingpup-0.0.13-linux-amd64.tar.gz
+sha256sum -c cookingpup-0.0.14-linux-amd64.tar.gz.sha256
+docker load -i cookingpup-0.0.14-linux-amd64.tar.gz
 ```
 
-Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.13` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
+Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.14` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
 
 ## 4. Первый запуск и проверка
 
 1. Дождитесь статуса `healthy` в `docker compose ps`. Локальный и внешний `/health` должны вернуть `{"ok":true}`.
-2. Отправьте своему боту `/start` и нажмите «Открыть приложение». Настройте **«Ещё» → «Профили»**: предпочтения, порции, дни готовки и оборудование.
+2. Отправьте своему боту `/start` и нажмите «Кухня». Настройте **«Ещё» → «Профили»**: предпочтения, порции, дни готовки и оборудование.
 3. Откройте **«Меню»**, выберите неделю, число блюд и бюджет, затем сформируйте меню. Проверьте разделы покупок и готовки.
 4. Во втором разрешённом аккаунте проверьте общий список. Участники, которых нет в `KITCHEN_MEMBERS`, не получат доступ к данным кухни.
 5. При подключённом ИИ запросите новые блюда. Статистика провайдеров доступна владельцу в **«Ещё» → «Настройки» → «Настройки ИИ»**.
@@ -102,7 +102,7 @@ docker load -i cookingpup-0.0.13-linux-amd64.tar.gz
 
 ### Команды в Telegram
 
-`/start` открывает кухню, `/help` показывает справку, `/menu` выводит меню недели, `/shop` — покупки, `/cook` — инструкции по готовке, `/ideas` — идеи от подключённого ИИ. На VPS с обновлением через Telegram владелец видит `/update`.
+`/start` показывает кнопку «Кухня». Меню, покупки, готовка и идеи находятся в мини-приложении. На VPS с обновлением через Telegram владельцу доступна команда `/update`.
 
 ## 5. Данные и обновления
 

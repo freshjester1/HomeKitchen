@@ -108,12 +108,7 @@ def state(page):
 
 
 COMMANDS = (
-    ('start', 'Открыть кухню', 'показывает кнопку Mini App и быстрые действия.'),
-    ('help', 'Как пользоваться командами', 'открывает этот список.'),
-    ('menu', 'Меню недели', 'показывает сохранённые блюда по дням.'),
-    ('shop', 'Покупки', 'показывает список и позволяет отметить купленное в чате.'),
-    ('cook', 'План готовки', 'показывает ингредиенты и шаги для каждой готовки.'),
-    ('ideas', 'Новые блюда от ИИ', 'запрашивает идеи, если подключён ИИ-провайдер.'),
+    ('start', 'Открыть кухню', 'открывает мини-приложение с меню, покупками и готовкой.'),
 )
 OWNER_COMMAND = ('update', 'Проверить обновление', 'владелец может установить доступный релиз после подтверждения.')
 
@@ -130,7 +125,7 @@ def help_message(chat):
 
 
 def register_commands():
-    scopes = [({'type':'all_private_chats'},commands_for())]
+    scopes = [({'type':'default'},commands_for()), ({'type':'all_private_chats'},commands_for())]
     owner=owner_id()
     if owner:
         scopes.append(({'type':'chat','chat_id':owner},commands_for(True)))
@@ -139,15 +134,17 @@ def register_commands():
             api('setMyCommands',scope=scope,commands=[{'command':name,'description':short} for name,short,_ in commands])
         except TelegramError as exc:
             logging.warning('Cannot register Telegram command list: %s',exc)
+    if MINI_APP_URL:
+        try:
+            api('setChatMenuButton', menu_button={
+                'type': 'web_app', 'text': 'Кухня', 'web_app': {'url': MINI_APP_URL},
+            })
+        except TelegramError as exc:
+            logging.warning('Cannot register Telegram kitchen button: %s', exc)
 
 
 def home(chat):
-    keyboard = [[{'text': 'Открыть приложение', 'web_app': {'url': MINI_APP_URL}}]] if MINI_APP_URL else []
-    keyboard.extend([
-        [{'text': 'Список покупок', 'callback_data': 'shop'}],
-        [{'text': 'Меню', 'callback_data': 'menu'}, {'text': 'Готовка', 'callback_data': 'cook'}],
-        [{'text': '✨ Предложить новые блюда', 'callback_data': 'ideas'}],
-        [{'text': 'Команды', 'callback_data': 'help'}]])
+    keyboard = [[{'text': 'Кухня', 'web_app': {'url': MINI_APP_URL}}]] if MINI_APP_URL else []
     names = ', '.join(row[0] for row in DB.execute('SELECT name FROM member ORDER BY id'))
     return say(chat, f'CookingPup 🍳\n{names}\n\nМеню, покупки и план готовки на неделю.', keyboard)
 
@@ -229,14 +226,6 @@ def message(update):
     command = text.strip().partition(' ')[0].partition('@')[0].lower()
     if not member(user_id):
         return say(chat['id'], 'Доступ закрыт. Кухня доступна только зарегистрированным участникам.')
-    if command == '/help':
-        return help_message(chat['id'])
-    if command == '/join':
-        return say(chat['id'], 'Вы уже зарегистрированы. Для открытия кухни используй /start.')
-    if command in ('/widget', '/test'):
-        return home(chat['id'])
-    if command in ('/shop', '/menu', '/cook'):
-        return fallback(chat['id'], command[1:])
     if command == '/update':
         if user_id != owner_id():
             return say(chat['id'], 'Обновление доступно владельцу кухни.')
@@ -246,8 +235,6 @@ def message(update):
         if not latest:
             return say(chat['id'], 'Новой версии пока нет.')
         return say(chat['id'], f'Доступна версия v{latest}.', update_button(latest))
-    if command == '/ideas':
-        return ideas(chat['id'])
     return home(chat['id'])
 
 

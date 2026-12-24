@@ -57,7 +57,16 @@ try {
     await page.getByText('Оборудование кухни',{exact:true}).click();
     await page.getByRole('checkbox',{name:'Микроволновка',exact:true}).check();
     await page.getByRole('button',{name:'Сохранить настройки кухни',exact:true}).click();
-    await page.locator('#status').filter({hasText:'Сохранено'}).waitFor();
+    const notice=page.locator('#save-notice .save-notice');
+    await notice.filter({hasText:'Настройки кухни сохранены'}).waitFor();
+    assert.equal(await notice.evaluate(box=>getComputedStyle(box).animationName),'save-notice');
+    await notice.waitFor({state:'detached',timeout:5000});
+    const kitchenRoute=route=>route.fulfill({status:400,json:{error:'Не удалось сохранить настройки'}});
+    await page.route('**/api/kitchen',kitchenRoute);
+    await page.getByRole('button',{name:'Сохранить настройки кухни',exact:true}).click();
+    await page.locator('#status').filter({hasText:'Не удалось сохранить настройки'}).waitFor();
+    assert.equal(await notice.count(),0);
+    await page.unroute('**/api/kitchen',kitchenRoute);
     await page.getByRole('button',{name:'Настройки приложения',exact:true}).click();
     const theme=page.getByLabel('Тема оформления');
     await theme.selectOption('dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');

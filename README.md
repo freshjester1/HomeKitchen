@@ -41,6 +41,6 @@ HomeKitchen — Telegram-бот и мини-приложение для дома
 
 1. Создайте своего бота через [@BotFather](https://t.me/BotFather).
 2. Настройте Telegram-доступ и HTTPS, затем запустите приложение через Docker Compose на Linux, Windows или macOS. [Пошаговое руководство](docs/setup.md)
-3. Откройте личный чат со своим ботом, отправьте `/start` и нажмите «Открыть приложение».
+3. Откройте личный чат со своим ботом, отправьте `/start` и нажмите «Кухня».
 
 [Релизы](https://github.com/freshjester1/HomeKitchen/releases) · [Безопасность](SECURITY.md) · [История версий](CHANGELOG.md)
