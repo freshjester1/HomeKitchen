@@ -1,5 +1,5 @@
 [Unit]
-Description=Run CookingPup release check periodically
+Description=Run HomeKitchen release check periodically
 
 [Timer]
 OnBootSec=45s

@@ -123,7 +123,7 @@ def commands_for(is_owner=False):
 def help_message(chat):
     commands = commands_for(chat == owner_id())
     lines = [f'/{name} — {description}' for name, _, description in commands]
-    return say(chat, 'Команды CookingPup\n\n' + '\n'.join(lines),
+    return say(chat, 'Команды HomeKitchen\n\n' + '\n'.join(lines),
                [[{'text':'Вернуться к кухне','callback_data':'home'}]])
 
 
@@ -149,7 +149,7 @@ def register_commands():
 def home(chat):
     keyboard = [[{'text': 'Кухня', 'web_app': {'url': MINI_APP_URL}}]] if MINI_APP_URL else []
     names = ', '.join(row[0] for row in DB.execute('SELECT name FROM member ORDER BY id'))
-    return say(chat, f'CookingPup 🍳\n{names}\n\nМеню, покупки и план готовки на неделю.', keyboard)
+    return say(chat, f'HomeKitchen 🍳\n{names}\n\nМеню, покупки и план готовки на неделю.', keyboard)
 
 
 def ideas(chat):
@@ -300,7 +300,7 @@ def publish_release_status(directory, owner):
     if result:
         version=result['version']
         installed=VERSION_FILE.read_text(encoding='ascii').strip()
-        text=(f'✅ CookingPup обновлён до v{version}.' if result['success'] else
+        text=(f'✅ HomeKitchen обновлён до v{version}.' if result['success'] else
               f'⚠️ Обновление до v{version} не завершилось. Текущая версия — v{installed}.')
         matching=message and message['version']==version
         if not matching or not edit_release_notice(owner,message['message_id'],text):

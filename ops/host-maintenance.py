@@ -50,7 +50,7 @@ def check():
     failures = []
     container = subprocess.run(['docker','inspect','--format','{{.State.Health.Status}}','cookingpup'], capture_output=True, text=True)
     if container.returncode or container.stdout.strip() != 'healthy':
-        failures.append('контейнер CookingPup не прошёл healthcheck')
+        failures.append('контейнер HomeKitchen не прошёл healthcheck')
     for service in os.environ.get('KITCHEN_MONITOR_SERVICES','docker,nginx').split(','):
         if subprocess.run(['systemctl','is-active','--quiet',service]).returncode:
             failures.append(service+' остановлен')

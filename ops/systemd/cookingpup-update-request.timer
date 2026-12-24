@@ -1,5 +1,5 @@
 [Unit]
-Description=Run CookingPup update request periodically
+Description=Run HomeKitchen update request periodically
 
 [Timer]
 OnBootSec=45s

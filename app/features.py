@@ -811,7 +811,7 @@ def pending_reminders(conn,now,latest=None,installed=None):
     def version_parts(value):
         try:return tuple(int(part) for part in value.removeprefix('v').split('.'))
         except (ValueError,AttributeError):return (0,)
-    if version_parts(latest)>version_parts(installed):candidates['version:'+latest.removeprefix('v')]='⬆️ Доступна версия CookingPup v'+latest.removeprefix('v')
+    if version_parts(latest)>version_parts(installed):candidates['version:'+latest.removeprefix('v')]='⬆️ Доступна версия HomeKitchen v'+latest.removeprefix('v')
     result=[]
     for profile in preferences(conn):
         uid=profile['id']; options=reminder_config(conn,uid)

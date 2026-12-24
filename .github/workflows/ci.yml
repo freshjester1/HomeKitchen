@@ -122,5 +122,5 @@ jobs:
               gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name' | grep -Fxq "${file##*/}"
             done
           else
-            gh release create "$GITHUB_REF_NAME" --verify-tag --title "CookingPup $GITHUB_REF_NAME" --notes-file release-notes.md dist/*
+            gh release create "$GITHUB_REF_NAME" --verify-tag --title "HomeKitchen $GITHUB_REF_NAME" --notes-file release-notes.md dist/*
           fi

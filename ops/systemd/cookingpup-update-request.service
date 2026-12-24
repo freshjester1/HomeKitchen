@@ -1,5 +1,5 @@
 [Unit]
-Description=CookingPup update request
+Description=HomeKitchen update request
 Wants=network-online.target
 After=network-online.target docker.service
 
