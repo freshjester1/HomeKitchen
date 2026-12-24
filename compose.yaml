@@ -1,0 +1,48 @@
+services:
+  app:
+    image: ${COOKINGPUP_IMAGE:-cookingpup:local}
+    build: .
+    env_file: .env
+    environment:
+      KITCHEN_DB: /data/kitchen.sqlite3
+      KITCHEN_BIND: 0.0.0.0
+      KITCHEN_PORT: "8765"
+      KITCHEN_PHOTOS_DIR: /app/photos
+    volumes:
+      - kitchen-data:/data
+    ports:
+      - "127.0.0.1:8765:8765"
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    logging:
+      driver: json-file
+      options:
+        max-size: "5m"
+        max-file: "3"
+  https:
+    image: caddy:2-alpine
+    profiles:
+      - tls
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:-}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  kitchen-data:
+  caddy-data:
+  caddy-config:

@@ -1,0 +1,25 @@
+<style>
+body{font-family:system-ui;margin:0;padding:12px;color:var(--tg-theme-text-color)}
+h2{font-size:18px;margin:0 0 4px}p{margin:4px 0}.muted{color:var(--tg-theme-hint-color);font-size:12px}
+.progress{height:7px;background:var(--tg-theme-secondary-bg-color);border-radius:8px;margin:10px 0;overflow:hidden}.bar{height:100%;background:#56a675;border-radius:8px}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 0;border-bottom:1px solid var(--tg-theme-section-separator-color)}
+.title{font-weight:600}.done{text-decoration:line-through;color:var(--tg-theme-hint-color)}
+.pick{width:37px;height:34px;border:0;border-radius:8px;background:var(--tg-theme-secondary-bg-color);color:var(--tg-theme-text-color);font-size:18px}.checked{background:#56a675;color:white}
+.nav{display:flex;gap:7px;margin-top:12px}.nav button{flex:1;padding:8px 3px;border-radius:9px;border:0;background:var(--tg-theme-secondary-bg-color);color:var(--tg-theme-text-color);font-size:12px}.nav .active{background:var(--tg-theme-button-color);color:var(--tg-theme-button-text-color)}
+#notice{font-size:12px;color:var(--tg-theme-hint-color);min-height:17px;margin-top:6px}
+</style>
+<h2 id="title">Наша кухня</h2><p class="muted" id="subtitle"></p>
+<div id="content"></div><div class="nav" id="nav"></div><p id="notice"></p>
+<script>
+const W=window.TelegramWidget;
+let state={};let busy=false;
+const el=(tag,cls,value)=>{const node=document.createElement(tag);if(cls)node.className=cls;if(value!==undefined)node.textContent=value;return node};
+const get=(id)=>document.getElementById(id);
+function send(data){if(busy)return;busy=true;get('notice').textContent='Обновляем…';W.request(data).then(a=>{if(a.result)state=JSON.parse(a.result);render();get('notice').textContent='Синхронизировано';}).catch(()=>{get('notice').textContent='Не удалось обновить. Повтори попытку.';}).finally(()=>{busy=false;});}
+function render(){const content=get('content');content.replaceChildren();let page=state.p||'shop';get('title').textContent=page==='shop'?'🛒 Покупки':page==='menu'?'🍽️ Меню':'👨‍🍳 Готовка';get('subtitle').textContent='CookingPup';
+if(page==='shop'){let rows=state.r||[];let count=rows.filter(r=>r[3]).length;content.append(el('p','title',count+' из '+rows.length+' куплено'));let progress=el('div','progress');let bar=el('div','bar');bar.style.width=(rows.length?Math.round(count/rows.length*100):0)+'%';progress.append(bar);content.append(progress);for(const r of rows){let row=el('div','row');let body=el('div',r[3]?'done':'');body.append(el('div','title',r[1]),el('div','muted',r[2]));let b=el('button','pick'+(r[3]?' checked':''),r[3]?'✓':'○');b.onclick=()=>send('set:'+r[0]+':'+(r[3]?0:1));row.append(body,b);content.append(row);}}
+else{for(const r of state.r||[]){let row=el('div','row');let body=el('div');body.append(el('div','title',r[0]),el('div','muted',r[1]));row.append(body);content.append(row);}}
+const nav=get('nav');nav.replaceChildren();for(const [key,label] of [['menu','Меню'],['shop','Покупки'],['cook','Готовка']]){let b=el('button',key===page?'active':'',label);b.onclick=()=>send('page:'+key);nav.append(b);}}
+function read(){try{state=JSON.parse(W.chatData)||{};}catch(e){state={};}render();}
+W.onEvent('chatDataChanged',read);read();W.ready();
+</script>
