@@ -11,6 +11,7 @@ import stat
 import subprocess
 import tempfile
 from pathlib import Path
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 
@@ -78,24 +79,65 @@ def installed_version():
     return value
 
 
-def latest_release():
-    release=api_request('releases/latest')
-    version,archive,asset=release_assets(release)
-    path=DATA / 'latest-release.txt'
-    write_text(path,version+'\n')
-    return version,archive,asset
+def rate_limited(error):
+    return error.code==429 or error.code==403 and error.headers.get('X-RateLimit-Remaining')=='0'
 
 
-def install(version,archive,asset):
-    if shutil.disk_usage(CURRENT.parent).free<2*1024**3:raise ValueError('Insufficient disk space')
-    commit=api_request(f'commits/v{version}').get('sha','')
-    if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('Invalid release commit')
-    base=f'https://github.com/{REPOSITORY}/releases/download/v{version}/{archive}'
+def archive_url(version,archive):
+    return f'https://github.com/{REPOSITORY}/releases/download/v{version}/{archive}'
+
+
+def release_checksum(base,archive):
     with urlopen(base+'.sha256',timeout=15) as result:
         checksum=result.read(512).decode('ascii').strip().split()
     if len(checksum)!=2 or not re.fullmatch(r'[a-f0-9]{64}',checksum[0]) or checksum[1]!=archive:
         raise ValueError('Invalid release checksum')
-    expected=checksum[0]
+    return checksum[0]
+
+
+def web_release():
+    base=f'https://github.com/{REPOSITORY}/releases'
+    with urlopen(Request(base+'/latest',method='HEAD'),timeout=15) as result:
+        latest=result.geturl().removeprefix(base+'/tag/v')
+    if not version_parts(latest):raise ValueError('Latest release page did not return a stable tag')
+    archive=f'cookingpup-{latest}-linux-amd64.tar.gz'
+    url=archive_url(latest,archive)
+    expected=release_checksum(url,archive)
+    with urlopen(Request(url,method='HEAD'),timeout=20) as result:
+        size=int(result.headers.get('Content-Length','0'))
+    if not 0<size<=256*1024**2:raise ValueError('Unexpected archive size')
+    return latest,archive,{'size':size,'digest':'sha256:'+expected}
+
+
+def latest_release():
+    try:
+        version,archive,asset=release_assets(api_request('releases/latest'))
+    except HTTPError as error:
+        if not rate_limited(error):raise
+        version,archive,asset=web_release()
+    write_text(DATA / 'latest-release.txt',version+'\n')
+    return version,archive,asset
+
+
+def release_commit(version):
+    try:
+        commit=api_request(f'commits/v{version}').get('sha','')
+    except HTTPError as error:
+        if not rate_limited(error):raise
+        ref=f'refs/tags/v{version}'
+        output=subprocess.check_output(['git','ls-remote',f'https://github.com/{REPOSITORY}.git',ref,ref+'^{}'],
+                                       env={**os.environ,'GIT_TERMINAL_PROMPT':'0'},text=True,timeout=20)
+        refs=dict(reversed(line.split()) for line in output.splitlines() if line.strip())
+        commit=refs.get(ref+'^{}',refs.get(ref,''))
+    if not re.fullmatch(r'[0-9a-f]{40}',commit):raise ValueError('Invalid release commit')
+    return commit
+
+
+def install(version,archive,asset):
+    if shutil.disk_usage(CURRENT.parent).free<2*1024**3:raise ValueError('Insufficient disk space')
+    commit=release_commit(version)
+    base=archive_url(version,archive)
+    expected=release_checksum(base,archive)
     if asset.get('digest') and asset['digest']!='sha256:'+expected:raise ValueError('GitHub digest does not match checksum')
     size=asset.get('size',0)
     if type(size) is not int or not 0<size<=256*1024**2:raise ValueError('Unexpected archive size')

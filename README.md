@@ -2,7 +2,7 @@
 
 **Русский** · [English](README.en.md)
 
-CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.12**.
+CookingPup — Telegram-бот и Mini App для домашнего меню, покупок, запасов и готовки. Один экземпляр обслуживает одну кухню. Стабильная версия — **v0.0.13**.
 
 ## Как выглядит приложение
 
@@ -44,7 +44,7 @@ CookingPup — Telegram-бот и Mini App для домашнего меню, �
 ```bash
 git clone https://github.com/freshjester1/HomeKitchen.git
 cd HomeKitchen
-git checkout v0.0.12
+git checkout v0.0.13
 cp .env.example .env
 chmod 600 .env
 ```
@@ -102,14 +102,14 @@ curl -fsS https://kitchen.example.org/health
 
 Обычная установка использует `docker compose up -d --build`. Файл `.tar.gz` — уже собранный Docker-образ, файл `.sha256` — контрольная сумма архива. Они нужны для ускоренного обновления без сборки, в том числе из Telegram на настроенном VPS.
 
-Скачайте из [релиза v0.0.12](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.12) архив и файл `.sha256` в одну папку. Выполните в ней:
+Скачайте из [релиза v0.0.13](https://github.com/freshjester1/HomeKitchen/releases/tag/v0.0.13) архив и файл `.sha256` в одну папку. Выполните в ней:
 
 ```bash
-sha256sum -c cookingpup-0.0.12-linux-amd64.tar.gz.sha256
-docker load -i cookingpup-0.0.12-linux-amd64.tar.gz
+sha256sum -c cookingpup-0.0.13-linux-amd64.tar.gz.sha256
+docker load -i cookingpup-0.0.13-linux-amd64.tar.gz
 ```
 
-Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.12` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
+Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.13` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
 
 ## 4. Первый запуск и проверка
 

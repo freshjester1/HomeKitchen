@@ -1,5 +1,15 @@
 # Changelog
 
+## v0.0.13
+
+- Английский заголовок Mini App — HomeKitchen. Русский заголовок — «Наша кухня».
+- Обновлены ссылки после переименования публичного репозитория. При исчерпании лимита REST API сервер проверяет публичную страницу релиза и Git-тег с проверкой SHA-256 архива.
+
+### English
+
+- The English Mini App title is HomeKitchen. The Russian title stays «Наша кухня».
+- Update checks support the renamed public repository and fall back to the public release page and Git tag during REST API rate limiting.
+
 ## v0.0.12
 
 - Справка `/help`, кнопка «Команды» и список команд в меню Telegram. Команда обновления доступна владельцу на настроенном VPS.

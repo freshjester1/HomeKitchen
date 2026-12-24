@@ -63,6 +63,11 @@ try {
     await theme.selectOption('dark');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await page.emulateMedia({colorScheme:'dark'});await theme.selectOption('system');assert.equal(await page.locator('html').getAttribute('data-theme'),'dark');
     await theme.selectOption('light');assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+    const language=page.getByLabel('Язык интерфейса');
+    await language.selectOption('en');
+    assert.match(await page.locator('h1').innerText(),/^HomeKitchen /);
+    await page.getByLabel('Interface language').selectOption('ru');
+    assert.match(await page.locator('h1').innerText(),/^Наша кухня /);
     await page.locator('[data-page="menu"]').click();
     assert.equal(await page.locator('[data-page="menu"]').getAttribute('aria-current'),'page');
     assert.equal(await page.locator('.tabs button').count(),5);
