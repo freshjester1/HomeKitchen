@@ -4,7 +4,7 @@
 
 ## 1. Что нужно для развёртывания
 
-- Сервер с [Docker Engine и Docker Compose v2](https://docs.docker.com/engine/install/). Для разработки подойдёт Docker Desktop.
+- Git и запущенный [Docker Engine с Compose v2](https://docs.docker.com/engine/install/) или Docker Desktop с Linux-контейнерами. Команды `git --version` и `docker compose version` должны показать версии.
 - Собственный бот, созданный через [@BotFather](https://t.me/BotFather), и числовые Telegram ID участников.
 - Внешний HTTPS-адрес для Mini App. Проект включает Caddy для своего домена. Существующий HTTPS-прокси также подходит. Бот получает обновления через исходящие запросы Telegram.
 
@@ -28,7 +28,7 @@ cp .env.example .env
 chmod 600 .env
 ```
 
-В PowerShell для копирования используйте `Copy-Item .env.example .env`. Откройте `.env` локальным редактором и подставьте свои значения. Пример с вымышленными ID:
+В PowerShell замените `cp .env.example .env` на `Copy-Item .env.example .env`, пропустите `chmod` и в проверках ниже используйте `curl.exe` вместо `curl`. Откройте `.env` локальным редактором и подставьте свои значения. Пример с вымышленными ID:
 
 ```dotenv
 TELEGRAM_BOT_TOKEN=
@@ -49,7 +49,13 @@ TZ=Europe/Moscow
 | `TZ` | Часовой пояс сервера для календаря и напоминаний, например `Europe/Moscow` |
 | `PUBLIC_DOMAIN` | Домен для профиля `tls` в Compose, без `https://` |
 
-Чтобы узнать ID, участники могут отправить `/start` своему новому боту. До запуска контейнера вызовите [`getUpdates`](https://core.telegram.org/bots/api#getupdates) локально и прочитайте `message.from.id`. Храните ответ и токен у себя. Для одного токена запускайте один экземпляр бота.
+Чтобы узнать Telegram ID, отправьте `/start` новому боту в личном чате. До запуска приложения выполните команду ниже. Она вызовет [`getUpdates`](https://core.telegram.org/bots/api#getupdates) и выведет числовые ID отправителей. Введите токен в приглашении `Bot token`. Он не отобразится при вводе.
+
+```bash
+docker run --rm -it python:3.13-slim python -c "from getpass import getpass; from json import load; from urllib.request import urlopen; token=getpass('Bot token: '); data=load(urlopen('https://api.telegram.org/bot'+token+'/getUpdates',timeout=15)); print(*sorted({m['from']['id'] for update in data['result'] if (m:=update.get('message')) and m['chat']['type']=='private'}),sep=chr(10))"
+```
+
+Для нескольких участников отправляйте `/start` и проверяйте ID по очереди. Если вывод пустой, отправьте `/start` ещё раз. Для одного токена запускайте один экземпляр бота.
 
 **Опциональные параметры.** `KITCHEN_CURRENCY` задаёт валюту, `KITCHEN_DEFAULT_BUDGET` — исходное значение бюджета, `KITCHEN_MAX_BUDGET` — верхнюю границу поля при генерации. `KITCHEN_REFERENCE_PRICES=auto` включает ориентиры для рублей. При другой валюте внесите локальные цены упаковок в приложении.
 
@@ -57,25 +63,27 @@ TZ=Europe/Moscow
 
 ## 3. Запустите Docker Compose
 
-**Если HTTPS-прокси уже есть**, направьте его на `http://127.0.0.1:8765` и запустите приложение:
+**Если HTTPS-прокси уже есть**, направьте его на `http://127.0.0.1:8765` на том же хосте и запустите приложение. Если в `.env` выбран другой `COOKINGPUP_HTTP_PORT`, используйте его в настройках прокси и локальной проверке.
 
 ```bash
 docker compose config --quiet
-docker compose up -d --build
+docker compose up -d --build --wait --wait-timeout 90
 docker compose ps
 curl -fsS http://127.0.0.1:8765/health
 ```
 
 Контейнер публикует порт 8765 только на loopback хоста. Публичный трафик принимает HTTPS-прокси.
 
-**Если HTTPS-прокси ещё нет**, направьте домен на VPS, добавьте его в `PUBLIC_DOMAIN` и установите совпадающий HTTPS-адрес в `MINI_APP_URL`. Убедитесь, что порты TCP 80 и 443 доступны и свободны. Затем запустите встроенный [Caddy](https://caddyserver.com/docs/automatic-https):
+**Если HTTPS-прокси ещё нет**, создайте для домена запись DNS типа A с публичным IPv4 хоста. Запись AAAA добавляйте при доступности хоста по IPv6. Укажите домен в `PUBLIC_DOMAIN` и соответствующий адрес `https://домен` в `MINI_APP_URL`. Для встроенного [Caddy](https://caddyserver.com/docs/automatic-https) TCP-порты 80 и 443 должны быть свободны и доступны из интернета. При запуске за роутером направьте эти порты на компьютер с Docker.
 
 ```bash
 docker compose --profile tls config --quiet
-docker compose --profile tls up -d --build
+docker compose --profile tls up -d --build --wait --wait-timeout 90
 docker compose --profile tls ps
 curl -fsS https://kitchen.example.org/health
 ```
+
+Подставьте свой домен вместо `kitchen.example.org`. Если локальный `/health` отвечает, а внешний адрес пока недоступен, проверьте DNS, доступность портов и `docker compose --profile tls logs --tail=100 https`. Проверьте внешний адрес с телефона через мобильную сеть, чтобы подтвердить доступ за пределами домашней сети.
 
 ### Необязательно: загрузить готовый образ
 
@@ -88,7 +96,7 @@ sha256sum -c cookingpup-0.0.16-linux-amd64.tar.gz.sha256
 docker load -i cookingpup-0.0.16-linux-amd64.tar.gz
 ```
 
-Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.16` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows используйте `Get-FileHash -Algorithm SHA256`, на macOS — `shasum -a 256 -c` и сравните с `.sha256`.
+Впишите `COOKINGPUP_IMAGE=cookingpup:0.0.16` в `.env`. Из папки проекта запустите `docker compose up -d --no-build --pull never --wait --wait-timeout 90`. Для встроенного Caddy сначала выполните `docker compose --profile tls pull https`, затем добавьте `--profile tls` к команде `up`. Для ARM64 замените `amd64` на `arm64` в имени архива и файла суммы. Для проверки архива на Windows укажите имя архива в `Get-FileHash -Algorithm SHA256 <имя-архива>` и сравните значение `Hash` с первой строкой файла `.sha256`. На macOS используйте `shasum -a 256 -c <файл.sha256>`.
 
 ## 4. Первый запуск и проверка
 
@@ -109,13 +117,32 @@ docker load -i cookingpup-0.0.16-linux-amd64.tar.gz
 SQLite находится в томе `kitchen-data` по пути `/data/kitchen.sqlite3` внутри контейнера. Для согласованной резервной копии на работающем экземпляре:
 
 ```bash
-docker compose exec -T app python -c "import sqlite3; s=sqlite3.connect('/data/kitchen.sqlite3'); d=sqlite3.connect('/tmp/backup.sqlite3'); s.backup(d); d.close(); s.close()"
-docker compose cp app:/tmp/backup.sqlite3 ./backup.sqlite3
-chmod 600 backup.sqlite3
+docker compose exec -T app python -c "import os, sqlite3; s=sqlite3.connect('/data/kitchen.sqlite3'); d=sqlite3.connect('/tmp/backup.sqlite3'); s.backup(d); assert d.execute('PRAGMA quick_check').fetchone()==('ok',); d.close(); s.close(); os.chmod('/tmp/backup.sqlite3',0o600)"
+```
+
+Сохраните копию из контейнера на компьютер. В Linux, macOS или WSL:
+
+```bash
+(umask 077; docker compose exec -T app cat /tmp/backup.sqlite3 > ../homekitchen-backup.sqlite3)
+```
+
+В Windows PowerShell используйте Base64 для передачи двоичного файла без перекодирования:
+
+```powershell
+$encoded = docker compose exec -T app python -c "import base64; from pathlib import Path; print(base64.b64encode(Path('/tmp/backup.sqlite3').read_bytes()).decode('ascii'))"
+if ($LASTEXITCODE -ne 0) { throw 'Не удалось прочитать резервную копию' }
+[IO.File]::WriteAllBytes((Join-Path $PWD.Path '../homekitchen-backup.sqlite3'), [Convert]::FromBase64String(($encoded -join '')))
+```
+
+Убедитесь, что сохранённая копия существует и имеет ненулевой размер. Затем удалите временный файл внутри контейнера:
+
+```bash
 docker compose exec -T app rm /tmp/backup.sqlite3
 ```
 
-Храните `.env` и копии базы отдельно от Git. Чтобы обновиться, сохраните копию, получите новый стабильный тег и заново выполните выбранный способ запуска. Для готового образа загрузите новый архив, проверьте SHA-256 и обновите `COOKINGPUP_IMAGE`. Используйте прежнюю папку Compose или прежнее имя проекта, чтобы Compose подключил тот же том. Команда `docker compose down` сохраняет именованный том, а `docker compose down --volumes` удаляет данные кухни.
+Храните файл в папке, доступной только вам. Перед следующей копией задайте другое имя выходного файла, чтобы сохранить предыдущий снимок. В SQLite входят данные кухни и загруженные в приложение фото. Для восстановления всей установки дополнительно сохраните `.env` и свои настройки HTTPS за пределами Git, желательно на отдельном устройстве.
+
+Чтобы обновиться, сохраните копию, выполните `git fetch --tags` и `git checkout <новый-тег>`, затем запустите приложение выбранным способом. Для готового образа проверьте и загрузите новый архив и обновите `COOKINGPUP_IMAGE`. Если переходите на сборку из исходников, удалите старое значение `COOKINGPUP_IMAGE` из `.env`. Используйте прежнюю папку Compose или прежнее имя проекта, чтобы подключить тот же том. Команда `docker compose down` сохраняет именованный том, а `docker compose down --volumes` удаляет данные кухни.
 
 Версия в заголовке Mini App берётся из образа. Показ доступной версии зависит от файла `latest-release.txt` рядом с базой. На Linux VPS со [службой обновлений](host-updates.md) версия проверяется каждые пять минут. Владелец может установить её в личном чате бота после подтверждения. Стандартный Compose подходит для ручного обновления.
 
