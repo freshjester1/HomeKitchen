@@ -147,7 +147,8 @@ def serve(token, database, ready=None, health_probe=None):
                         continue
                     idea={**idea,'stock':details}
                 ideas.append({**idea,'photo':recipe_photo(idea['name'],[item['name'] for item in idea['ingredients']])})
-            text=result['text'] if ideas else 'ИИ не предложил блюд, которые используют свободные запасы.'
+            text=(result['text'] if ideas or not result['ideas']
+                  else 'ИИ не предложил блюд, которые используют свободные запасы.')
             return self.reply(200,{**result,'ideas':ideas,'text':text})
 
         def do_GET(self):
@@ -258,9 +259,11 @@ def serve(token, database, ready=None, health_probe=None):
                             result=suggest_dishes(structured=True,context=context)
                             terms=features.excluded(conn)
                             result['ideas']=[idea for idea in result['ideas'] if features.normalize(idea['name']) not in blocked_names and features.recipe_fits_equipment((idea['name'],{},[(None,step['text']) for step in idea.get('steps',[])]),context_data['equipment']) and not any(term in features.normalize(' '.join([idea['name'],idea['description'],*[i['name'] for i in idea['ingredients']]])) for term in terms)]
-                            if not result['ideas']:
+                            if not result['ideas'] and not stock_only:
                                 raise ValueError('Все варианты исключены предпочтениями')
-                            result['text']='Выбери рецепт ниже. Проверены ваши исключения; новые продукты требуют согласования.'
+                            result['text']=('Выбери рецепт ниже. Проверены ваши исключения; новые продукты требуют согласования.'
+                                            if result['ideas'] else
+                                            'Из ответа ИИ не подошло ни одного нового блюда с учётом предпочтений и оборудования кухни.')
                             conn.execute('INSERT OR REPLACE INTO idea_cache VALUES(?,?,?)',(key,time.time(),json.dumps(result,ensure_ascii=False)))
                             conn.execute('DELETE FROM idea_cache WHERE created<?',(time.time()-86400,));conn.commit()
                         finally:

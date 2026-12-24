@@ -151,5 +151,12 @@ with tempfile.TemporaryDirectory() as temp:
         assert len(regular['ideas'])==3 and all('stock' not in row for row in regular['ideas'])
         post('/api/inventory',{'name':'Рис','quantity':0,'unit':'г'})
         assert post('/api/ideas',{'stock':True})['ideas']==[] and model.call_count==2
+    post('/api/inventory',{'name':'Рис','quantity':20000,'unit':'г'})
+    existing_recipe=next(row['name'] for row in catalog if row['allowed'])
+    already_known={'text':'ideas','ideas':[{**stock_result['ideas'][0],'name':existing_recipe}]}
+    with patch('webapp.suggest_dishes',return_value=already_known) as model:
+        result=post('/api/ideas',{'stock':True,'force':True})
+        assert result['ideas']==[] and 'не подошло' in result['text']
+        assert post('/api/ideas',{'stock':True})['cached'] and model.call_count==1
     servers[0].shutdown();thread.join(5)
     print('Authenticated HTTP POST /api/plan: count 6, 28 portions, regenerated shopping')
