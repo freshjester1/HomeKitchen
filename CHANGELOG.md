@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.0.15
+
+- Подбор из запасов показывает рецепты, для которых дома есть хотя бы часть нужных продуктов. Первыми идут блюда без покупок, затем варианты с большим покрытием из свободных запасов.
+- В списке сразу видно, сколько продуктов нужно докупить. Если подходящих блюд мало, приложение показывает только найденные варианты.
+- Партию можно убрать, сохранив количество 0. Продукт исчезает из запасов после удаления последней партии.
+
+### English
+
+- Pantry suggestions require available stock for at least one ingredient. Recipes that need no shopping come first, followed by recipes that use more of the available stock.
+- The list shows how many products still need to be bought and can return fewer options than requested.
+- Set a batch quantity to zero to remove it. Products disappear from pantry stock when their last batch is removed.
+
 ## v0.0.14
 
 - В Telegram остаются `/start` и `/update` для владельца на сервере с настроенными обновлениями. Меню, покупки, готовка и идеи находятся в мини-приложении под кнопкой «Кухня».

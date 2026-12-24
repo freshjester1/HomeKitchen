@@ -23,7 +23,7 @@ function refreshLanguage(){
  const labels={home:'Сегодня',menu:'Меню',shop:'Покупки',inventory:'Запасы',more:'Ещё'};
  for(const element of document.querySelectorAll('nav [data-page]'))element.lastChild.nodeValue=translateText(labels[element.dataset.page]);
 }
-let kitchenStats=null,stockIdeas=[];const pendingStockRequests=new Map();let catalog = [], catalogSearch = '', aiIdeas = [], timers = {};
+let kitchenStats=null,stockIdeas=null,stockIdeaFilters={};const pendingStockRequests=new Map();let catalog = [], catalogSearch = '', aiIdeas = [], timers = {};
 const dayLabels = ['Понедельник','Вторник','Среда','Четверг','Пятница','Суббота','Воскресенье'];
 
 function button(text, fn, cls='secondary') { const b=node('button',cls,text); b.onclick=fn; return b; }
@@ -67,6 +67,7 @@ async function mutate(path,data){
  busy=true;
  try{
   state=await api(path,data);
+  if(path==='/api/inventory/lot'||path==='/api/inventory'||(path==='/api/stock/action'&&data.action==='cook'))stockIdeas=null;
   editing=false;
   clearSyncError();
   status.textContent='';
@@ -197,23 +198,71 @@ function renderInventory(){
  view.append(node('h2','','Запасы'));const f=state.features;renderStockIdeas();
  view.append(node('h3','','Готовые порции · '+f.ready.reduce((s,r)=>s+r.portions,0)));
  for(const r of f.ready){const box=node('details','card details ready-card');const caption=node('div');caption.append(node('div','name',r.name),node('div','amount',r.date+' · '+mealLabels[r.meal]+' · '+r.portions+' порции'+(r.prepared?' · готово '+r.prepared:'')));const summary=node('summary');summary.append(caption);box.append(summary);const reservation=(state.plan.carryover||[]).find(c=>(c.sources||[{seed:c.source_seed,day:c.source_day,meal:c.source_meal}]).some(part=>part.seed===r.seed&&part.day===r.day&&part.meal===r.meal));if(reservation)box.append(node('p','note','В меню: '+dayLabels[reservation.day]+' · '+mealLabels[reservation.meal]));const storage=dropdown([['','Не указано'],['fridge','Холодильник'],['freezer','Морозилка']],r.storage||'');const planned=input('date',r.date);box.append(field('Хранение',storage),field('Съесть',planned),button('Перенести / сохранить',()=>mutate('/api/ready',{seed:r.seed,day:r.day,meal:r.meal,storage:storage.value,date:planned.value}),'quick'));box.append(button('Съели одну порцию',()=>mutate('/api/consume',{seed:r.seed,day:r.day,meal:r.meal,quantity:1}),'quick'),button('Съели все',()=>mutate('/api/consume',{seed:r.seed,day:r.day,meal:r.meal}),'quick'));view.append(box)}
- view.append(node('h3','','Продукты дома'));if(f.inventory_undos?.length){const undo=node('details','card details');undo.append(node('summary','','Отменить последнее ручное изменение'));for(const name of f.inventory_undos)undo.append(button(productLabel(name),()=>{if(confirm('Отменить последнее изменение запаса?'))mutate('/api/inventory/undo',{name})},'secondary'));view.append(undo)}
+ view.append(node('h3','','Продукты дома'));
+ if(f.inventory.length)view.append(node('p','note',uiLanguage==='en'?'Set a batch quantity to 0 and save to remove it.':'Чтобы убрать партию, укажите 0 в поле количества и сохраните.'));
  const name=node('select','field'),quantity=input('number',''),unit=node('p','note',''),search=input('search','','Найти продукт');const location=dropdown([['','Не указано'],['fridge','Холодильник'],['freezer','Морозилка'],['pantry','Шкаф']],'');const expires=input('date','');quantity.min=0;quantity.max=100000;quantity.step='any';
  const updateFields=()=>{const product=f.ingredient_catalog.find(p=>p.name===name.value);unit.textContent=product?product.unit:'';quantity.value='';location.value='';expires.value='';save.disabled=!product};
  const fill=(selected='')=>{name.replaceChildren();const blank=node('option','','Выберите продукт');blank.value='';name.append(blank);const groups=new Map();for(const product of f.ingredient_catalog){const query=search.value.toLowerCase().replaceAll('ё','е').trim();if(query&&![product.name,...(product.aliases||[])].some(label=>label.toLowerCase().replaceAll('ё','е').includes(query)))continue;if(!groups.has(product.category)){const g=node('optgroup');g.label=product.category;groups.set(product.category,g);name.append(g)}const o=node('option','',productLabel(product.name));o.value=product.name;groups.get(product.category).append(o)}name.value=selected;updateFields()};
  const save=button('Добавить партию',()=>{const product=f.ingredient_catalog.find(p=>p.name===name.value);if(product&&quantity.value!=='')mutate('/api/inventory/lot',{name:product.name,quantity:Number(quantity.value),location:location.value,expires:expires.value})},'primary');
  search.oninput=()=>fill(name.value);name.onchange=updateFields;
- for(const item of f.inventory){const box=node('details','card details');box.append(node('summary','',productLabel(item.name)+' · '+item.quantity+' '+item.unit));if(item.available<item.quantity)box.append(node('p','error','Доступно для меню: '+item.available+' '+item.unit));for(const lot of item.lots||[]){const qty=input('number',lot.quantity),where=dropdown([['','Не указано'],['fridge','Холодильник'],['freezer','Морозилка'],['pantry','Шкаф']],lot.location),until=input('date',lot.expires);qty.min=0;qty.step='any';const group=node('div','step');group.append(node('p',lot.expired?'error':'note',(lot.expired?'Срок истёк · ':'')+'Партия от '+lot.received),field('Количество, '+lot.unit,qty),field('Хранение',where),field('Годен до',until),button('Сохранить партию',()=>mutate('/api/inventory/lot',{id:lot.id,name:item.name,quantity:Number(qty.value),location:where.value,expires:until.value}),'quick'),button('Списать партию',()=>mutate('/api/inventory/lot',{id:lot.id,name:item.name,quantity:0,location:where.value,expires:until.value}),'quick'));box.append(group)}view.append(box)}
+ for(const item of f.inventory){
+  const box=node('details','card details');
+  box.append(node('summary','',productLabel(item.name)+' · '+item.quantity+' '+item.unit));
+  if(item.available<item.quantity)box.append(node('p','error','Доступно для меню: '+item.available+' '+item.unit));
+  for(const lot of item.lots||[]){
+   const qty=input('number',lot.quantity),where=dropdown([['','Не указано'],['fridge','Холодильник'],['freezer','Морозилка'],['pantry','Шкаф']],lot.location),until=input('date',lot.expires);
+   qty.min=0;qty.max=100000;qty.step='any';qty.required=true;
+   const group=node('div','step');
+   group.append(node('p',lot.expired?'error':'note',(lot.expired?'Срок истёк · ':'')+'Партия от '+lot.received),field('Количество, '+lot.unit,qty),field('Хранение',where),field('Годен до',until),button('Сохранить партию',()=>{
+    if(qty.reportValidity())mutate('/api/inventory/lot',{id:lot.id,name:item.name,quantity:qty.valueAsNumber,location:where.value,expires:until.value});
+   },'quick'));
+   box.append(group);
+  }
+  view.append(box);
+ }
  const minimum=node('details','card details');minimum.append(node('summary','','Постоянный запас'));const product=dropdown(f.ingredient_catalog.map(p=>[p.name,productLabel(p.name)]),f.ingredient_catalog[0]?.name),minQty=input('number',0),store=input('text','','Магазин');minQty.min=0;minQty.step='any';minimum.append(field('Продукт',product),field('Минимальное количество (г, мл или шт)',minQty),field('Магазин',store),button('Сохранить минимум',()=>mutate('/api/inventory/minimum',{name:product.value,quantity:Number(minQty.value),store:store.value}),'secondary'));for(const rule of f.stock_minimum||[]){const c=card(productLabel(rule.name),rule.quantity+' '+rule.unit+' · докупить '+rule.buy+' '+rule.unit+(rule.store?' · '+rule.store:''));c.append(button('Удалить',()=>mutate('/api/inventory/minimum',{name:rule.name,quantity:0}),'quick'));minimum.append(c)}minimum.append(button('Пополнить минимальные запасы',()=>mutate('/api/inventory/topups',{}),'primary'));view.append(minimum);
  fill(); view.append(node('h3','','Добавить продукт'),field('Поиск по каталогу',search),field('Продукт',name),field('Количество',quantity),unit,field('Хранение',location),field('Годен до',expires),node('p','note','Каждая партия хранится отдельно, с собственным сроком и местом хранения.'),save)
 }
 function renderStockIdeas(){
- const section=node('details','card details');section.open=stockIdeas.length>0;section.append(node('summary','','Что приготовить из запасов?'));
- const count=dropdown([[3,'3 варианта'],[5,'5 вариантов'],[8,'8 вариантов']],5),people=input('number',state.features.settings.people),budget=input('number','','Без ограничения'),minutes=input('number','','Без ограничения');people.min=1;people.max=12;budget.min=0;budget.max=state.features.settings.max_budget;minutes.min=1;
- section.append(field('Количество вариантов',count),field('Порции',people),field('Максимальный расход, ₽',budget),field('Максимальное время, мин',minutes),node('p','note','Учитываются свободные запасы после резервирования недельного меню.'),button('Подобрать с минимальной закупкой',async()=>{try{if(![people,budget,minutes].every(x=>x.checkValidity()))return;const params=new URLSearchParams({count:count.value,people:people.value});if(budget.value!=='')params.set('budget',budget.value);if(minutes.value!=='')params.set('minutes',minutes.value);stockIdeas=await api('/api/stock-ideas?'+params);render();if(!stockIdeas.length)status.textContent='Подходящих вариантов нет.'}catch(e){status.textContent=e.message}},'primary'));
+ const section=node('details','card details');section.open=stockIdeas!==null;section.append(node('summary','','Что приготовить из запасов?'));
+ const count=dropdown([[3,'3 варианта'],[5,'5 вариантов'],[8,'8 вариантов']],stockIdeaFilters.count??5);
+ const people=input('number',stockIdeaFilters.people??state.features.settings.people);
+ const budget=input('number',stockIdeaFilters.budget??'','Без ограничения'),minutes=input('number',stockIdeaFilters.minutes??'','Без ограничения');
+ people.min=1;people.max=12;people.required=true;budget.min=0;budget.max=state.features.settings.max_budget;minutes.min=1;
+ const search=button('Подобрать с минимальной закупкой',async()=>{
+  if(![people,budget,minutes].every(x=>x.reportValidity()))return;
+  search.disabled=true;
+  try{
+   const filters={count:count.value,people:people.value,budget:budget.value,minutes:minutes.value};
+   const params=new URLSearchParams(Object.entries(filters).filter(([,value])=>value!==''));
+   stockIdeas=await api('/api/stock-ideas?'+params);
+   stockIdeaFilters=filters;
+   status.textContent='';
+   editing=false;
+   render();
+  }catch(e){status.textContent=e.message}
+  finally{search.disabled=false}
+ },'primary');
+ section.append(field('Количество вариантов',count),field('Порции',people),field('Максимальный расход, ₽',budget),field('Максимальное время, мин',minutes),node('p','note','Учитываются свободные запасы после резервирования недельного меню.'),search);
  section.append(button('Попросить ИИ придумать новые блюда из запасов',async()=>{try{const result=await api('/api/ideas',{stock:true});aiIdeas=result.ideas||[];await openPage('recipes')}catch(e){status.textContent=e.message}},'secondary'));
- const selected=new Set();for(const row of stockIdeas){const d=node('details','card details');const summary=node('summary');summary.append(photo(row.name,row.photo),node('span','',row.name));d.append(summary,node('p','note',row.people+' порций · '+row.minutes+' мин · из запасов '+Math.round(row.coverage*100)+'% · докупить '+row.cost.toFixed(0)+' ₽'+(row.unknown?' · некоторые цены неизвестны':'')));const cb=input('checkbox',false);cb.onchange=()=>{if(cb.checked)selected.add(row.name);else selected.delete(row.name)};d.append(field('Выбрать блюдо',cb));for(const item of row.items)d.append(node('p','note',productLabel(item.name)+' — нужно '+item.needed+' '+item.unit+' · есть '+item.have+' · купить '+item.buy+' '+item.unit));for(const [duration,text] of row.steps)d.append(node('p','step',duration+' · '+text));section.append(d)}
- if(stockIdeas.length){const action=async(kind)=>{if(!selected.size){status.textContent='Выберите блюда';return}if(kind==='cook'&&!confirm('Подтвердить готовку и списать продукты?'))return;const names=[...selected].sort(),key=JSON.stringify([kind,names,stockIdeas[0].people]);if(!pendingStockRequests.has(key))pendingStockRequests.set(key,crypto.randomUUID());if(await mutate('/api/stock/action',{action:kind,names,people:stockIdeas[0].people,request_id:pendingStockRequests.get(key)}))pendingStockRequests.delete(key)};section.append(button('Добавить недостающее в покупки',()=>action('shop'),'secondary'),button('Приготовлено — списать продукты',()=>action('cook'),'primary'))}
+ const ideas=stockIdeas??[];
+ if(stockIdeas&&!ideas.length)section.append(node('p','note',uiLanguage==='en'?'No recipes match the available stock and filters.':'По свободным запасам и выбранным условиям подходящих блюд нет.'));
+ const selected=new Set();
+ for(const row of ideas){
+  const d=node('details','card details'),summary=node('summary'),label=node('span');
+  const shoppingLabel=row.missing_count
+   ? (uiLanguage==='en'?'Products to buy: ':'Докупить продуктов: ')+row.missing_count
+   : uiLanguage==='en'?'No shopping needed':'Без покупок';
+  label.append(node('span','',row.name),node('small','stock-idea-note',shoppingLabel));
+  summary.append(photo(row.name,row.photo),label);
+  d.append(summary,node('p','note',row.people+' порций · '+row.minutes+' мин · из запасов '+Math.round(row.coverage*100)+'% · докупить '+row.cost.toFixed(0)+' ₽'+(row.unknown?' · некоторые цены неизвестны':'')));
+  const cb=input('checkbox',false);cb.onchange=()=>{if(cb.checked)selected.add(row.name);else selected.delete(row.name)};
+  d.append(field('Выбрать блюдо',cb));
+  for(const item of row.items)d.append(node('p','note',productLabel(item.name)+' — нужно '+item.needed+' '+item.unit+' · есть '+item.have+' · купить '+item.buy+' '+item.unit));
+  for(const [duration,text] of row.steps)d.append(node('p','step',duration+' · '+text));
+  section.append(d);
+ }
+ if(ideas.length){const action=async(kind)=>{if(!selected.size){status.textContent='Выберите блюда';return}if(kind==='cook'&&!confirm('Подтвердить готовку и списать продукты?'))return;const names=[...selected].sort(),key=JSON.stringify([kind,names,ideas[0].people]);if(!pendingStockRequests.has(key))pendingStockRequests.set(key,crypto.randomUUID());if(await mutate('/api/stock/action',{action:kind,names,people:ideas[0].people,request_id:pendingStockRequests.get(key)}))pendingStockRequests.delete(key)};section.append(button('Добавить недостающее в покупки',()=>action('shop'),'secondary'),button('Приготовлено — списать продукты',()=>action('cook'),'primary'))}
  for(const row of state.features.spontaneous||[]){const c=card(row.recipe,row.portions+' готовых порций вне меню');c.append(button('Съели',()=>mutate('/api/stock/consume',{id:row.id}),'quick'));section.append(c)}view.append(section);
 }
 function recipeEditor(recipe=null){

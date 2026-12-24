@@ -53,6 +53,7 @@ input[type=number]{appearance:textfield;-moz-appearance:textfield}input[type=num
 .settings-section .fieldrow:has(input[type="checkbox"]){display:flex;gap:12px;justify-content:space-between;align-items:center;min-height:36px;margin:0}
 @media(max-width:370px){.home-meal{grid-template-columns:52px minmax(0,1fr);column-gap:9px}.home-meal>.food-photo{width:52px;height:52px;grid-row:1}.home-meal-copy{grid-row:1}.home-meal>.chip,.home-meal>.quick{grid-column:2;justify-self:start}}
 #save-notice{position:fixed;z-index:5;inset:auto 16px calc(88px + env(safe-area-inset-bottom,0px));display:flex;justify-content:center;pointer-events:none}
+.stock-idea-note{display:block;color:var(--sub);font-weight:400}
 .save-notice{max-width:min(100%,360px);padding:10px 16px;border:1px solid var(--active-line);border-radius:14px;background:var(--active-bg);color:var(--active-text);box-shadow:0 6px 20px #0002;font-weight:650;text-align:center;animation:save-notice 2.8s both}
 @keyframes save-notice{0%{opacity:0;transform:translateY(8px)}8%,89%{opacity:1;transform:translateY(0)}100%{opacity:0;transform:translateY(8px)}}
 @keyframes save-notice-still{from,to{opacity:1}}

@@ -509,9 +509,17 @@ def stock_ideas(conn,count=5,people=None,budget=None,minutes=None,free=False):
         duration=sum(int(step[0].split('–')[-1].split()[0]) for step in recipe[2])
         if minutes is not None and duration>minutes:continue
         result=recipe_quote(recipe,settings,pantry,packages)
+        if not any(item['have'] > 0 for item in result['items']):
+            continue
         if budget is not None and (result['unknown'] or result['cost']>budget):continue
         ideas.append({'name':recipe[0],'steps':recipe[2],'photo':photo_info(recipe[0],recipe[1],photos),'people':settings['people'],'minutes':duration,**result})
-    return sorted(ideas,key=lambda row:(row['unknown'],row['cost'],row['missing_count'],-row['coverage']))[:count]
+    return sorted(ideas, key=lambda row: (
+        row['missing_count'] > 0,
+        -row['coverage'],
+        row['missing_count'],
+        row['unknown'],
+        row['cost'],
+    ))[:count]
 
 
 def stock_action(conn,data):

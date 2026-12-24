@@ -28,6 +28,11 @@ try {
     await page.getByText('Что приготовить из запасов?',{exact:true}).click();
     await page.getByText('Подобрать с минимальной закупкой',{exact:true}).click();
     await page.getByText('Добавить недостающее в покупки',{exact:true}).waitFor();
+    assert(await page.locator('.stock-idea-note').count()>0);
+    await page.getByRole('spinbutton',{name:'Максимальное время, мин'}).fill('1');
+    await page.getByRole('button',{name:'Подобрать с минимальной закупкой'}).click();
+    await page.getByText('По свободным запасам и выбранным условиям подходящих блюд нет.').waitFor();
+    assert.equal(await page.getByRole('spinbutton',{name:'Максимальное время, мин'}).inputValue(),'1');
     await page.locator('[data-page="home"]').click();
     const home=page.locator('.home-meal').first();
     await home.waitFor();
@@ -82,6 +87,21 @@ try {
     assert.equal(await page.locator('.tabs button').count(),5);
     await page.reload();
     assert.equal(await page.locator('html').getAttribute('data-theme'),'light');
+    if(viewport.width===1280){
+      await page.locator('[data-page="inventory"]').click();
+      const rice=page.locator('details').filter({has:page.getByText('Рис · 2000 г',{exact:true})});
+      await rice.locator('summary').click();
+      assert.equal(await page.getByText('Отменить последнее ручное изменение',{exact:true}).count(),0);
+      assert.equal(await rice.getByRole('button',{name:'Списать партию'}).count(),0);
+      const quantity=rice.getByRole('spinbutton',{name:'Количество, г'});
+      const save=rice.getByRole('button',{name:'Сохранить партию'});
+      await quantity.fill('');
+      await save.click();
+      assert.equal(await quantity.evaluate(field=>field.validity.valueMissing),true);
+      await quantity.fill('0');
+      await save.click();
+      await rice.waitFor({state:'detached'});
+    }
     assert.deepEqual(errors,[]);
     await page.close();
   }
